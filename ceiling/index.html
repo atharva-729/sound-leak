@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SoundLeak — Hardware Ceiling Test</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    background: #0d1017; color: #e7ecf3; padding: 20px; max-width: 560px; margin: 0 auto; }
+  h1 { font-size: 20px; margin: 0 0 2px; }
+  .sub { color: #8b97a7; font-size: 13px; margin-bottom: 18px; }
+  .card { background: #151a23; border: 1px solid #222a37; border-radius: 12px; padding: 16px 18px; margin-bottom: 16px; }
+  .steps { font-size: 13px; color: #c3ccd9; }
+  .steps b { color: #fff; }
+  .row2 { display: flex; gap: 12px; }
+  button { flex: 1; padding: 14px; border: 0; border-radius: 10px; font: 600 15px system-ui; cursor: pointer; background: #ffd240; color: #1a1300; }
+  button.listen { background: #338ced; color: #fff; }
+  button.on { background: #e05656; color: #fff; }
+  .freqrow { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px solid #222a37; }
+  .freqrow:last-child { border-bottom: 0; }
+  .flabel { width: 70px; font-variant-numeric: tabular-nums; font-weight: 600; }
+  .flabel small { display:block; font-weight:400; font-size:10px; color:#8b97a7; }
+  .barwrap { flex: 1; height: 12px; background: #222a37; border-radius: 6px; overflow: hidden; }
+  .barwrap > i { display: block; height: 100%; width: 0; background: #338ced; transition: width .08s; }
+  .heard { width: 74px; text-align: right; font-size: 13px; font-weight: 600; color: #8b97a7; }
+  .heard.yes { color: #5ee08a; } .heard.no { color: #6b7686; }
+  .verdict { font-size: 15px; font-weight: 600; text-align: center; padding: 12px; border-radius: 10px; margin-top: 4px; background: #0d1017; }
+  .now { font-size: 13px; color: #ffd240; margin-top: 10px; min-height: 18px; }
+  .hint { font-size: 12px; color: #8b97a7; margin-top: 10px; }
+  .inaudzone { color: #5ee08a; }
+</style>
+</head>
+<body>
+  <h1>📏 SoundLeak — Hardware Ceiling Test</h1>
+  <div class="sub">How high in frequency can your laptop speaker reach your phone mic? This decides whether a truly-inaudible (&gt;20 kHz) channel is even possible on your gear.</div>
+
+  <div class="card steps">
+    Open this page on <b>both devices</b>:
+    <br>• On the <b>phone</b>, tap <b>🎤 Listen</b> (allow mic), hold it near the laptop.
+    <br>• On the <b>laptop</b>, tap <b>▶ Play tones</b>.
+    <br>Watch which rows the phone marks <span class="inaudzone">heard ✓</span>. Rows ≥ 20 kHz are inaudible to humans — if the phone hears those, inaudible is possible.
+  </div>
+
+  <div class="card">
+    <div class="row2">
+      <button id="play">▶ Play tones (laptop)</button>
+      <button id="listen" class="listen">🎤 Listen (phone)</button>
+    </div>
+    <div class="now" id="now"></div>
+    <div class="hint" id="hint"></div>
+  </div>
+
+  <div class="card" id="meter"></div>
+
+  <div class="card"><div class="verdict" id="verdict">Start listening on the phone, then play tones on the laptop.</div></div>
+
+<script type="module">
+const $ = (id) => document.getElementById(id);
+const FREQS = [17000, 18000, 19000, 20000, 21000, 22000, 23000];
+const SNR_DB = 12;        // how far above local background counts as "heard"
+const FRAMES_TO_CONFIRM = 6;
+
+// build meter rows
+const rows = {};
+for (const f of FREQS) {
+  const div = document.createElement('div'); div.className = 'freqrow';
+  const inaud = f >= 20000;
+  div.innerHTML = `<div class="flabel">${(f/1000).toFixed(0)} kHz${inaud ? '<small>inaudible</small>' : '<small>audible</small>'}</div>`
+    + `<div class="barwrap"><i id="bar-${f}"></i></div><div class="heard no" id="heard-${f}">—</div>`;
+  $('meter').appendChild(div);
+  rows[f] = { confirm: 0, heard: false };
+}
+
+// ---- emitter (laptop) ----
+let playCtx = null, playing = false, osc = null, gain = null, seqTimer = null;
+function stopPlay() {
+  playing = false;
+  if (seqTimer) { clearTimeout(seqTimer); seqTimer = null; }
+  if (osc) { try { osc.stop(); } catch {} osc.disconnect(); osc = null; }
+  if (gain) { gain.disconnect(); gain = null; }
+  if (playCtx) { playCtx.close(); playCtx = null; }
+  $('play').textContent = '▶ Play tones (laptop)'; $('play').classList.remove('on');
+  $('now').textContent = '';
+}
+async function startPlay() {
+  playCtx = new AudioContext({ sampleRate: 48000 });
+  if (playCtx.state === 'suspended') await playCtx.resume();
+  gain = playCtx.createGain(); gain.gain.value = 0.28; gain.connect(playCtx.destination);
+  osc = playCtx.createOscillator(); osc.type = 'sine'; osc.connect(gain); osc.start();
+  playing = true;
+  $('play').textContent = '■ Stop'; $('play').classList.add('on');
+  $('hint').textContent = `audio context @ ${playCtx.sampleRate} Hz`;
+  let i = 0;
+  const step = () => {
+    if (!playing) return;
+    const f = FREQS[i % FREQS.length];
+    osc.frequency.setValueAtTime(f, playCtx.currentTime);
+    $('now').textContent = `playing ${(f/1000).toFixed(0)} kHz${f>=20000?' (inaudible)':''} …`;
+    i++;
+    seqTimer = setTimeout(step, 1800);
+  };
+  step();
+}
+
+// ---- listener (phone) ----
+let micCtx = null, stream = null, analyser = null, raf = 0, listening = false;
+function stopListen() {
+  listening = false;
+  if (raf) cancelAnimationFrame(raf), raf = 0;
+  if (stream) { stream.getTracks().forEach((t) => t.stop()); stream = null; }
+  if (micCtx) { micCtx.close(); micCtx = null; }
+  $('listen').textContent = '🎤 Listen (phone)'; $('listen').classList.remove('on');
+}
+async function startListen() {
+  stream = await navigator.mediaDevices.getUserMedia({
+    audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+  });
+  micCtx = new AudioContext({ sampleRate: 48000 });
+  if (micCtx.state === 'suspended') await micCtx.resume();
+  $('hint').textContent = `mic @ ${micCtx.sampleRate} Hz` + (micCtx.sampleRate !== 48000 ? ' (not 48000 — results approximate)' : '');
+  const src = micCtx.createMediaStreamSource(stream);
+  analyser = micCtx.createAnalyser();
+  analyser.fftSize = 16384; analyser.smoothingTimeConstant = 0.3;
+  src.connect(analyser);
+  const buf = new Float32Array(analyser.frequencyBinCount);
+  const binHz = micCtx.sampleRate / analyser.fftSize;
+  listening = true;
+  $('listen').textContent = '■ Stop'; $('listen').classList.add('on');
+
+  const tick = () => {
+    if (!listening) return;
+    analyser.getFloatFrequencyData(buf); // dB
+    for (const f of FREQS) {
+      const idx = Math.round(f / binHz);
+      const level = Math.max(buf[idx], buf[idx-1] ?? -140, buf[idx+1] ?? -140);
+      // local background: 500–1500 Hz below & above, avoiding the tone
+      const bgBins = [];
+      for (let d = Math.round(500/binHz); d <= Math.round(1500/binHz); d++) { bgBins.push(buf[idx-d] ?? -140, buf[idx+d] ?? -140); }
+      const bg = bgBins.reduce((a,b)=>a+b,0)/bgBins.length;
+      const snr = level - bg;
+      $(`bar-${f}`).style.width = Math.max(0, Math.min(100, (level + 100) / 80 * 100)) + '%';
+      const r = rows[f];
+      if (snr >= SNR_DB) { r.confirm++; if (r.confirm >= FRAMES_TO_CONFIRM) r.heard = true; }
+      else { r.confirm = Math.max(0, r.confirm - 1); }
+      const he = $(`heard-${f}`);
+      if (r.heard) { he.textContent = 'heard ✓'; he.className = 'heard yes'; }
+      else { he.textContent = snr >= SNR_DB ? '…' : '—'; he.className = 'heard no'; }
+    }
+    updateVerdict();
+    raf = requestAnimationFrame(tick);
+  };
+  tick();
+}
+
+function updateVerdict() {
+  const heard = FREQS.filter((f) => rows[f].heard);
+  const v = $('verdict');
+  if (heard.length === 0) { v.textContent = 'Listening… play tones on the laptop.'; return; }
+  const ceiling = Math.max(...heard);
+  const inaudHeard = heard.filter((f) => f >= 20000);
+  if (inaudHeard.length) {
+    v.innerHTML = `<span class="inaudzone">Ceiling ~${(ceiling/1000).toFixed(0)} kHz — inaudible channel is POSSIBLE.</span><br>`
+      + `<span style="font-size:13px;color:#8b97a7">Your gear hears ${inaudHeard.map(f=>(f/1000)+'k').join(', ')} — above human hearing.</span>`;
+  } else {
+    v.innerHTML = `Ceiling ~${(ceiling/1000).toFixed(0)} kHz — <b>truly-inaudible (&gt;20 kHz) won't work on this gear.</b><br>`
+      + `<span style="font-size:13px;color:#8b97a7">Nothing ≥ 20 kHz got through; ggwave's 15–18 kHz ultrasound is the practical floor.</span>`;
+  }
+}
+
+$('play').addEventListener('click', async () => {
+  try { playing ? stopPlay() : await startPlay(); }
+  catch (e) { alert(e.message); }
+});
+$('listen').addEventListener('click', async () => {
+  try { listening ? stopListen() : await startListen(); }
+  catch (e) { alert(e.message + '\n\n(mic needs https or localhost + permission)'); }
+});
+</script>
+</body>
+</html>
