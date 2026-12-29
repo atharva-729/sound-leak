@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SoundLeak — Experiment</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --surface-1: #151a23;   /* chart + card surface */
+    --page: #0d1017;
+    --text-primary: #e7ecf3;
+    --text-secondary: #9aa6b6;
+    --grid: #263041;
+    --axis: #3a4556;
+    /* categorical slots (dark steps), fixed order */
+    --s1: #338ced; --s2: #e76624; --s3: #00a888;
+    --s4: #d28e05; --s5: #e24d8b; --s6: #0aac23;
+    --fail: #eb6263;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    background: var(--page); color: var(--text-primary); padding: 20px; max-width: 760px; margin: 0 auto; }
+  h1 { font-size: 20px; margin: 0 0 2px; }
+  .sub { color: var(--text-secondary); font-size: 13px; margin-bottom: 18px; }
+  .card { background: var(--surface-1); border: 1px solid #222a37; border-radius: 12px; padding: 16px 18px; margin-bottom: 16px; }
+  label { display: block; font-size: 11px; color: var(--text-secondary); text-transform: uppercase; letter-spacing: .04em; margin-bottom: 5px; }
+  select, input { width: 100%; background: var(--page); color: var(--text-primary); border: 1px solid #2a3340; border-radius: 8px; padding: 9px; font: inherit; }
+  .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+  button { padding: 12px; border: 0; border-radius: 10px; font: 600 15px system-ui; cursor: pointer; background: #ffd240; color: #1a1300; }
+  button.stop { background: var(--fail); color: #fff; }
+  button.ghost { background: #222a37; color: var(--text-primary); font-weight: 500; }
+  .btn-row { display: flex; gap: 10px; margin-top: 14px; }
+  .btn-row button { flex: 1; }
+  .status { display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; padding: 2px 0; font-size: 14px; }
+  .status b { color: #fff; }
+  .muted { color: var(--text-secondary); }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+  th, td { text-align: right; padding: 5px 7px; border-bottom: 1px solid #222a37; white-space: nowrap; }
+  th:first-child, td:first-child, th.l, td.l { text-align: left; }
+  th { color: var(--text-secondary); font-weight: 600; text-transform: uppercase; font-size: 10px; letter-spacing: .04em; }
+  .ok { color: #53c556; } .bad { color: var(--fail); }
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; margin: 2px 0 8px; font-size: 12px; color: var(--text-secondary); }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .sw { width: 14px; height: 3px; border-radius: 2px; display: inline-block; }
+  svg { width: 100%; height: auto; display: block; }
+  .empty { color: var(--text-secondary); font-size: 13px; text-align: center; padding: 28px 0; }
+  .hint { font-size: 12px; color: var(--text-secondary); margin-top: 10px; }
+</style>
+</head>
+<body>
+  <h1>🧪 SoundLeak — Experiment</h1>
+  <div class="sub">Tag each run with its conditions, then transmit. Runs auto-log and the chart updates. Synthetic payloads only.</div>
+
+  <div class="card">
+    <div class="grid3">
+      <div>
+        <label for="protocol">Protocol (match transmitter)</label>
+        <select id="protocol">
+          <option value="AUDIBLE_NORMAL">Audible — Normal</option>
+          <option value="AUDIBLE_FAST" selected>Audible — Fast</option>
+          <option value="AUDIBLE_FASTEST">Audible — Fastest</option>
+          <option value="ULTRASOUND_NORMAL">Ultrasound — Normal</option>
+          <option value="ULTRASOUND_FAST">Ultrasound — Fast</option>
+          <option value="ULTRASOUND_FASTEST">Ultrasound — Fastest</option>
+        </select>
+      </div>
+      <div>
+        <label for="dist">Distance (cm)</label>
+        <input type="number" id="dist" value="20" min="0" step="5" />
+      </div>
+      <div>
+        <label for="link">Link</label>
+        <select id="link">
+          <option value="laptop-speaker">Laptop speaker</option>
+          <option value="wired">Wired</option>
+          <option value="bluetooth">Bluetooth</option>
+        </select>
+      </div>
+    </div>
+    <div class="grid2">
+      <div>
+        <label for="volume">Volume (optional, as set on transmitter)</label>
+        <input type="number" id="volume" placeholder="e.g. 15" min="1" step="1" />
+      </div>
+      <div>
+        <label for="note">Note (optional)</label>
+        <input type="text" id="note" placeholder="e.g. noisy room" />
+      </div>
+    </div>
+    <div class="btn-row">
+      <button id="toggle">▶ Arm &amp; listen</button>
+      <button id="logfail" class="ghost" title="Log the current partial run as a failure and reset">Log partial as fail</button>
+    </div>
+    <div class="hint" id="ctx-hint"></div>
+  </div>
+
+  <div class="card">
+    <div class="status"><span class="muted">status</span><b id="s-status">idle</b></div>
+    <div class="status"><span class="muted">this run</span><b id="s-run">—</b></div>
+    <div class="status"><span class="muted">last result</span><b id="s-last">—</b></div>
+  </div>
+
+  <div class="card">
+    <div class="legend" id="legend"></div>
+    <div id="chart"><div class="empty">No runs yet — arm the receiver and transmit a payload.</div></div>
+  </div>
+
+  <div class="card">
+    <div class="btn-row" style="margin-top:0">
+      <button id="csv" class="ghost">⬇ CSV</button>
+      <button id="json" class="ghost">⬇ JSON</button>
+      <button id="clear" class="ghost">Clear all</button>
+    </div>
+    <div style="overflow-x:auto; margin-top:12px">
+      <table id="tbl"><thead><tr>
+        <th class="l">#</th><th class="l">protocol</th><th>dist cm</th><th class="l">link</th>
+        <th>vol</th><th class="l">file</th><th>bytes</th><th>chunks</th><th>sec</th><th>B/s</th><th class="l">result</th>
+      </tr></thead><tbody id="tbody"></tbody></table>
+    </div>
+  </div>
+
+<script src="../lib/ggwave.js"></script>
+<script type="module">
+import { parseFrame, Reassembler } from '../shared/protocol.js';
+
+const $ = (id) => document.getElementById(id);
+const KEY = 'soundleak_runs_v1';
+const PROTO_LABEL = {
+  AUDIBLE_NORMAL: 'Aud·N', AUDIBLE_FAST: 'Aud·F', AUDIBLE_FASTEST: 'Aud·FF',
+  ULTRASOUND_NORMAL: 'Ult·N', ULTRASOUND_FAST: 'Ult·F', ULTRASOUND_FASTEST: 'Ult·FF',
+};
+const PROTO_ORDER = Object.keys(PROTO_LABEL);
+const SERIES_VARS = ['--s1','--s2','--s3','--s4','--s5','--s6'];
+const SLOTKEY = 'soundleak_protoslots_v1';
+// Assign validated low slots (blue, orange, aqua, …) to protocols in the order they
+// first appear, persisted — so colour follows the entity and survivors never repaint.
+// Slots 1–3 are the all-pairs-validated set; a 4th+ protocol on one chart falls back to
+// later slots (not all-pairs-validated) but is still separated by legend + direct labels.
+let protoSlots = (() => { try { return JSON.parse(localStorage.getItem(SLOTKEY)) || {}; } catch { return {}; } })();
+function colorFor(proto) {
+  if (!(proto in protoSlots)) {
+    protoSlots[proto] = Object.keys(protoSlots).length % SERIES_VARS.length;
+    localStorage.setItem(SLOTKEY, JSON.stringify(protoSlots));
+  }
+  return `var(${SERIES_VARS[protoSlots[proto]]})`;
+}
+
+let ggwave, instance, ctx, stream, node, source;
+let listening = false, rx = null, t0 = null, loggedThisRun = false;
+let runs = load();
+
+function load() { try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch { return []; } }
+function save() { localStorage.setItem(KEY, JSON.stringify(runs)); }
+
+async function sha256hex(bytes) {
+  const h = await crypto.subtle.digest('SHA-256', bytes);
+  return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+function base64ToBytes(b64) { const s = atob(b64); const o = new Uint8Array(s.length); for (let i=0;i<s.length;i++) o[i]=s.charCodeAt(i); return o; }
+
+async function loadGgwave() {
+  ggwave = await ggwave_factory();
+  if (ggwave.disableLog) ggwave.disableLog();
+  const p = ggwave.getDefaultParameters();
+  p.sampleRateInp = 48000; p.sampleRateOut = 48000;
+  instance = ggwave.init(p);
+}
+
+function conditions() {
+  return {
+    protocol: $('protocol').value,
+    distance_cm: parseFloat($('dist').value) || 0,
+    link: $('link').value,
+    volume: $('volume').value ? parseInt($('volume').value, 10) : null,
+    note: $('note').value || '',
+  };
+}
+
+function newRun() { rx = new Reassembler(); t0 = null; loggedThisRun = false; $('s-run').textContent = '—'; }
+
+function onFrame(parsed) {
+  if (!parsed || loggedThisRun) return;
+  const wasNew = rx.ingest(parsed);
+  if (!wasNew) return;
+  if (t0 === null) t0 = performance.now();
+  if (parsed.type === 'start') $('s-status').textContent = 'receiving…';
+  const total = rx.total;
+  $('s-run').textContent = `${rx.start ? rx.start.name : '?'} · ${rx.received}/${total ?? '?'} chunks`;
+  if (rx.complete) finishRun();
+}
+
+async function finishRun() {
+  loggedThisRun = true;
+  const secs = (performance.now() - t0) / 1000;
+  const assembled = rx.assemble();
+  const bytes = rx.start.encoding === 'b64' ? base64ToBytes(assembled) : new TextEncoder().encode(assembled);
+  const gotSha = await sha256hex(bytes);
+  const success = gotSha === rx.start.sha;
+  logRun({
+    ...conditions(), file: rx.start.name, success,
+    bytes: bytes.length, chunks_total: rx.total, chunks_received: rx.received,
+    missed: (rx.missing || []).length, duration_s: +secs.toFixed(2),
+    bps: +(bytes.length / secs).toFixed(2),
+  });
+  $('s-last').innerHTML = success
+    ? `<span class="ok">MATCH ✓</span> ${rx.start.name} · ${(bytes.length/secs).toFixed(1)} B/s`
+    : `<span class="bad">CORRUPT ✗</span> ${rx.start.name}`;
+  $('s-status').textContent = listening ? 'listening… (re-armed)' : 'idle';
+  newRun(); // auto re-arm for the next transmission
+}
+
+function logRun(row) {
+  row.n = runs.length + 1;
+  row.at = new Date().toISOString();
+  runs.push(row);
+  save();
+  render();
+}
+
+// --- audio in --------------------------------------------------------------
+async function start() {
+  if (!ggwave) await loadGgwave();
+  stream = await navigator.mediaDevices.getUserMedia({
+    audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+  });
+  ctx = new AudioContext({ sampleRate: 48000 });
+  if (ctx.state === 'suspended') await ctx.resume();
+  $('ctx-hint').textContent = `mic @ ${ctx.sampleRate} Hz` + (ctx.sampleRate !== 48000 ? ' — expected 48000; decode may suffer' : '');
+  source = ctx.createMediaStreamSource(stream);
+  node = ctx.createScriptProcessor(1024, 1, 1);
+  node.onaudioprocess = (e) => {
+    const f32 = e.inputBuffer.getChannelData(0);
+    const res = ggwave.decode(instance, new Int8Array(f32.buffer, f32.byteOffset, f32.byteLength));
+    if (res && res.length > 0) onFrame(parseFrame(new TextDecoder().decode(new Uint8Array(res.buffer, res.byteOffset, res.length))));
+  };
+  source.connect(node); node.connect(ctx.destination);
+  newRun();
+  listening = true;
+  $('s-status').textContent = 'listening…';
+  $('toggle').textContent = '■ Stop'; $('toggle').classList.add('stop');
+}
+function stop() {
+  listening = false;
+  if (node) { node.onaudioprocess = null; node.disconnect(); node = null; }
+  if (source) { source.disconnect(); source = null; }
+  if (stream) { stream.getTracks().forEach((t) => t.stop()); stream = null; }
+  if (ctx) { ctx.close(); ctx = null; }
+  $('s-status').textContent = 'idle';
+  $('toggle').textContent = '▶ Arm & listen'; $('toggle').classList.remove('stop');
+}
+
+// --- rendering -------------------------------------------------------------
+function render() {
+  renderTable();
+  renderChart();
+  renderLegend();
+}
+
+function renderTable() {
+  const tb = $('tbody');
+  tb.innerHTML = '';
+  for (const r of runs.slice().reverse()) {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td class="l">${r.n}</td><td class="l">${PROTO_LABEL[r.protocol] || r.protocol}</td>`
+      + `<td>${r.distance_cm}</td><td class="l">${r.link}</td><td>${r.volume ?? ''}</td>`
+      + `<td class="l">${r.file}</td><td>${r.bytes}</td><td>${r.chunks_received}/${r.chunks_total ?? '?'}</td>`
+      + `<td>${r.duration_s}</td><td>${r.bps}</td>`
+      + `<td class="l ${r.success ? 'ok' : 'bad'}">${r.success ? 'MATCH ✓' : 'fail ✗'}</td>`;
+    tb.appendChild(tr);
+  }
+}
+
+function renderLegend() {
+  const protos = [...new Set(runs.map((r) => r.protocol))].sort((a,b)=>PROTO_ORDER.indexOf(a)-PROTO_ORDER.indexOf(b));
+  $('legend').innerHTML = protos.length
+    ? protos.map((p) => `<span><i class="sw" style="background:${colorFor(p)}"></i>${PROTO_LABEL[p]||p}</span>`).join('')
+      + ' <span><i class="sw" style="background:transparent;border:1.5px solid var(--fail);height:11px;width:11px;border-radius:50%"></i>failed run</span>'
+    : '';
+}
+
+function renderChart() {
+  const host = $('chart');
+  if (runs.length === 0) { host.innerHTML = '<div class="empty">No runs yet — arm the receiver and transmit a payload.</div>'; return; }
+
+  const W = 640, H = 300, m = { t: 14, r: 76, b: 42, l: 54 };
+  const iw = W - m.l - m.r, ih = H - m.t - m.b;
+  const xmax = Math.max(10, ...runs.map((r) => r.distance_cm)) * 1.08;
+  const ymax = Math.max(5, ...runs.map((r) => r.bps)) * 1.15;
+  const X = (v) => m.l + (v / xmax) * iw;
+  const Y = (v) => m.t + ih - (v / ymax) * ih;
+
+  const xticks = niceTicks(0, xmax, 5), yticks = niceTicks(0, ymax, 5);
+  const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+
+  let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Effective throughput versus distance, one line per protocol">`;
+  // grid + y ticks
+  for (const t of yticks) svg += `<line x1="${m.l}" y1="${Y(t)}" x2="${m.l+iw}" y2="${Y(t)}" stroke="${css('--grid')}" stroke-width="1"/>`
+    + `<text x="${m.l-8}" y="${Y(t)+4}" fill="${css('--text-secondary')}" font-size="11" text-anchor="end" style="font-variant-numeric:tabular-nums">${t}</text>`;
+  // x ticks + baseline
+  svg += `<line x1="${m.l}" y1="${m.t+ih}" x2="${m.l+iw}" y2="${m.t+ih}" stroke="${css('--axis')}" stroke-width="1"/>`;
+  for (const t of xticks) svg += `<text x="${X(t)}" y="${m.t+ih+18}" fill="${css('--text-secondary')}" font-size="11" text-anchor="middle" style="font-variant-numeric:tabular-nums">${t}</text>`;
+  // axis titles
+  svg += `<text x="${m.l+iw/2}" y="${H-4}" fill="${css('--text-secondary')}" font-size="11" text-anchor="middle">distance (cm)</text>`;
+  svg += `<text transform="translate(14,${m.t+ih/2}) rotate(-90)" fill="${css('--text-secondary')}" font-size="11" text-anchor="middle">effective B/s</text>`;
+
+  const protos = [...new Set(runs.map((r) => r.protocol))].sort((a,b)=>PROTO_ORDER.indexOf(a)-PROTO_ORDER.indexOf(b));
+  for (const p of protos) {
+    const col = colorFor(p);
+    const pts = runs.filter((r) => r.protocol === p);
+    // line through the MEAN bps at each distinct distance (successful runs define the trend)
+    const byDist = new Map();
+    for (const r of pts.filter((r) => r.success)) {
+      if (!byDist.has(r.distance_cm)) byDist.set(r.distance_cm, []);
+      byDist.get(r.distance_cm).push(r.bps);
+    }
+    const means = [...byDist.entries()].map(([d, arr]) => [d, arr.reduce((a,b)=>a+b,0)/arr.length]).sort((a,b)=>a[0]-b[0]);
+    if (means.length >= 2) svg += `<polyline fill="none" stroke="${col}" stroke-width="2" points="${means.map(([d,v])=>`${X(d)},${Y(v)}`).join(' ')}"/>`;
+    // points
+    for (const r of pts) {
+      const cx = X(r.distance_cm), cy = Y(r.bps);
+      const tip = `${PROTO_LABEL[p]||p} · ${r.distance_cm}cm · ${r.file} · ${r.bps} B/s · ${r.duration_s}s · ${r.success?'MATCH':'FAIL'}`;
+      if (r.success) svg += `<circle cx="${cx}" cy="${cy}" r="5" fill="${col}" stroke="${css('--surface-1')}" stroke-width="1.5"><title>${tip}</title></circle>`;
+      else svg += `<circle cx="${cx}" cy="${cy}" r="5" fill="none" stroke="${css('--fail')}" stroke-width="2"><title>${tip}</title></circle>`
+        + `<line x1="${cx-3}" y1="${cy-3}" x2="${cx+3}" y2="${cy+3}" stroke="${css('--fail')}" stroke-width="1.5"/><line x1="${cx-3}" y1="${cy+3}" x2="${cx+3}" y2="${cy-3}" stroke="${css('--fail')}" stroke-width="1.5"/>`;
+    }
+    // direct label at line end (text ink; colored endpoint carries identity)
+    if (means.length) {
+      const [d, v] = means[means.length-1];
+      svg += `<text x="${X(d)+9}" y="${Y(v)+4}" fill="${css('--text-primary')}" font-size="11">${PROTO_LABEL[p]||p}</text>`;
+    }
+  }
+  svg += '</svg>';
+  host.innerHTML = svg;
+}
+
+function niceTicks(lo, hi, n) {
+  const span = hi - lo, step0 = span / n, mag = Math.pow(10, Math.floor(Math.log10(step0)));
+  const norm = step0 / mag, step = (norm >= 5 ? 5 : norm >= 2 ? 2 : 1) * mag;
+  const out = []; for (let v = 0; v <= hi + 1e-9; v += step) out.push(+v.toFixed(2));
+  return out;
+}
+
+// --- exports ---------------------------------------------------------------
+function download(name, text, type) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const a = document.createElement('a'); a.href = url; a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+function toCSV() {
+  const cols = ['n','at','protocol','distance_cm','link','volume','note','file','success','bytes','chunks_received','chunks_total','missed','duration_s','bps'];
+  const esc = (v) => { v = v==null?'':String(v); return /[",\n]/.test(v) ? '"'+v.replace(/"/g,'""')+'"' : v; };
+  return [cols.join(','), ...runs.map((r) => cols.map((c) => esc(r[c])).join(','))].join('\n');
+}
+
+$('toggle').addEventListener('click', async () => {
+  try { listening ? stop() : await start(); }
+  catch (e) { $('s-status').textContent = 'error'; alert(e.message + '\n\n(mic needs https or localhost + permission)'); }
+});
+$('logfail').addEventListener('click', () => {
+  if (!rx || !rx.start) { alert('No partial run to log yet (no start frame received).'); return; }
+  loggedThisRun = true;
+  logRun({ ...conditions(), file: rx.start.name, success: false, bytes: 0,
+    chunks_total: rx.total, chunks_received: rx.received, missed: (rx.missing||[]).length,
+    duration_s: t0 ? +((performance.now()-t0)/1000).toFixed(2) : 0, bps: 0 });
+  $('s-last').innerHTML = `<span class="bad">logged partial as fail</span> (${rx.received}/${rx.total ?? '?'})`;
+  newRun();
+});
+$('csv').addEventListener('click', () => runs.length ? download('soundleak-results.csv', toCSV(), 'text/csv') : alert('No runs yet.'));
+$('json').addEventListener('click', () => runs.length ? download('soundleak-results.json', JSON.stringify(runs, null, 2), 'application/json') : alert('No runs yet.'));
+$('clear').addEventListener('click', () => { if (confirm('Delete all logged runs?')) { runs = []; save(); protoSlots = {}; localStorage.removeItem(SLOTKEY); render(); $('s-last').textContent='—'; } });
+
+render();
+</script>
+</body>
+</html>

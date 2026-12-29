@@ -113,6 +113,8 @@ sound-leak/
 │   └── samples.js          # embedded synthetic payloads (no runtime fetch)
 ├── receiver/
 │   └── index.html          # phone receiver (no app)
+├── experiment/
+│   └── index.html          # Phase 4 lab: tag runs, auto-log, CSV/JSON + chart
 └── results/                # accuracy + timing logs, charts (gitignored)
 ```
 
@@ -200,12 +202,19 @@ file to make it look cleaner.
 
 **Goal:** accuracy and speed vs real-world conditions.
 
-- [ ] Vary: **distance** (10 cm / 1 m / across the desk), **volume**, **protocol** (audible vs near-ultrasonic),
-  **wired vs laptop-speaker**.
-- [ ] For each condition, run the JSON payload a few times; record success rate + bytes/sec.
-- [ ] Plot a small chart (accuracy vs distance, one line per protocol). One clean figure is the slide.
+Built as **`experiment/index.html`** — the receiver plus a condition-tagging log:
 
-**What NOT to do:** don't over-build the harness — a loop and a CSV is enough; a dashboard is scope creep.
+- Set **protocol / distance (cm) / link / volume** before a run; it listens, decodes, and
+  **auto-logs** each completed run, then re-arms for the next (so repeats are quick).
+- Incomplete runs can be logged as failures with one tap (**Log partial as fail**).
+- Runs persist in the browser; export **CSV** and **JSON**; **Clear all** to reset.
+- One live figure: **effective B/s vs distance, a line per protocol**, with failed runs marked ✗.
+  Screenshot it for the slide. (Series colours use a CVD-validated palette.)
+
+Vary **distance**, **volume**, **protocol** (audible vs near-ultrasonic), and **wired vs
+laptop-speaker**; run the JSON payload a few times per condition.
+
+**What NOT to do:** don't over-build it — the one figure + CSV is the deliverable, not a dashboard.
 
 **✅ Checkpoint:** a results table + one chart ready to drop into a presentation.
 
