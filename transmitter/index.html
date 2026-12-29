@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SoundLeak — Transmitter</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font: 15px/1.5 system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    background: #0d1017; color: #e7ecf3; padding: 24px; max-width: 680px; margin: 0 auto;
+  }
+  h1 { font-size: 20px; margin: 0 0 2px; }
+  .sub { color: #8b97a7; font-size: 13px; margin-bottom: 20px; }
+  .card { background: #151a23; border: 1px solid #222a37; border-radius: 12px; padding: 18px; margin-bottom: 16px; }
+  label { display: block; font-size: 12px; color: #8b97a7; text-transform: uppercase; letter-spacing: .04em; margin-bottom: 6px; }
+  select, input[type=file] { width: 100%; background: #0d1017; color: #e7ecf3; border: 1px solid #2a3340; border-radius: 8px; padding: 10px; font: inherit; }
+  .row { display: flex; gap: 14px; }
+  .row > div { flex: 1; }
+  input[type=range] { width: 100%; }
+  button {
+    width: 100%; padding: 13px; border: 0; border-radius: 10px; font: 600 15px system-ui;
+    background: #ffd240; color: #1a1300; cursor: pointer; margin-top: 4px;
+  }
+  button:disabled { background: #39414f; color: #8b97a7; cursor: default; }
+  .bar { height: 8px; background: #222a37; border-radius: 6px; overflow: hidden; margin: 12px 0 8px; }
+  .bar > i { display: block; height: 100%; width: 0; background: #ffd240; transition: width .15s; }
+  .stat { display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; padding: 3px 0; }
+  .stat b { color: #fff; font-weight: 600; }
+  .muted { color: #8b97a7; }
+  code { background: #0d1017; padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+  .warn { font-size: 12px; color: #c7903a; margin-top: 8px; }
+  #vol-val { color: #e7ecf3; }
+</style>
+</head>
+<body>
+  <h1>🔊 SoundLeak — Transmitter</h1>
+  <div class="sub">Plays a <b>synthetic</b> payload out the speaker as data tones. Demo / awareness only.</div>
+
+  <div class="card">
+    <label for="payload">Payload (synthetic)</label>
+    <select id="payload">
+      <option value="config.json">config.json</option>
+      <option value="api_keys.txt">api_keys.txt</option>
+      <option value="tiny.png">tiny.png (image)</option>
+    </select>
+    <div style="margin-top:12px">
+      <label for="file">…or pick your own synthetic file</label>
+      <input type="file" id="file" />
+    </div>
+
+    <div class="row" style="margin-top:14px">
+      <div>
+        <label for="protocol">Protocol</label>
+        <select id="protocol">
+          <option value="AUDIBLE_NORMAL">Audible — Normal</option>
+          <option value="AUDIBLE_FAST" selected>Audible — Fast</option>
+          <option value="AUDIBLE_FASTEST">Audible — Fastest</option>
+          <option value="ULTRASOUND_NORMAL">Ultrasound — Normal</option>
+          <option value="ULTRASOUND_FAST">Ultrasound — Fast</option>
+          <option value="ULTRASOUND_FASTEST">Ultrasound — Fastest</option>
+        </select>
+      </div>
+      <div>
+        <label for="vol">Volume — <span id="vol-val">15</span></label>
+        <input type="range" id="vol" min="4" max="40" value="15" />
+      </div>
+    </div>
+    <div class="warn" id="ultra-warn" style="display:none">Ultrasound needs the laptop speaker or a wired connection — Bluetooth codecs destroy it.</div>
+
+    <button id="go">▶ Transmit</button>
+    <div class="warn">Keep volume below clipping. Don't point this at real data — synthetic payloads only.</div>
+  </div>
+
+  <div class="card">
+    <div class="bar"><i id="fill"></i></div>
+    <div class="stat"><span class="muted">status</span><b id="s-status">idle</b></div>
+    <div class="stat"><span class="muted">file</span><b id="s-file">—</b></div>
+    <div class="stat"><span class="muted">bytes</span><b id="s-bytes">—</b></div>
+    <div class="stat"><span class="muted">frames</span><b id="s-frames">—</b></div>
+    <div class="stat"><span class="muted">elapsed</span><b id="s-time">—</b></div>
+    <div class="stat"><span class="muted">effective rate</span><b id="s-rate">—</b></div>
+    <div class="stat"><span class="muted">SHA-256</span><b id="s-sha" style="font-size:11px">—</b></div>
+  </div>
+
+<script src="../lib/ggwave.js"></script>
+<script type="module">
+import { buildFrames } from '../shared/protocol.js';
+import { SAMPLES } from './samples.js';
+
+const $ = (id) => document.getElementById(id);
+const PROTO = {}; // filled after ggwave loads
+let ggwave, instance, ctx;
+const GAP_MS = 140;
+
+async function sha256hex(bytes) {
+  const h = await crypto.subtle.digest('SHA-256', bytes);
+  return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function isBinaryName(name) {
+  return /\.(png|jpg|jpeg|gif|bin|ico)$/i.test(name);
+}
+
+function bytesToBase64(bytes) {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin);
+}
+
+function base64ToBytes(b64) {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+async function loadGgwave() {
+  ggwave = await ggwave_factory();
+  if (ggwave.disableLog) ggwave.disableLog();
+  const p = ggwave.getDefaultParameters();
+  p.sampleRateInp = 48000;
+  p.sampleRateOut = 48000;
+  instance = ggwave.init(p);
+  for (const k of ['AUDIBLE_NORMAL','AUDIBLE_FAST','AUDIBLE_FASTEST','ULTRASOUND_NORMAL','ULTRASOUND_FAST','ULTRASOUND_FASTEST']) {
+    PROTO[k] = ggwave.ProtocolId['GGWAVE_PROTOCOL_' + k];
+  }
+}
+
+// play one frame's waveform; resolves when the sound ends
+function playWaveform(int8wf) {
+  const f32 = new Float32Array(int8wf.buffer, int8wf.byteOffset, int8wf.length / 4);
+  const buf = ctx.createBuffer(1, f32.length, 48000);
+  buf.getChannelData(0).set(f32);
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  src.connect(ctx.destination);
+  return new Promise((res) => {
+    src.onended = res;
+    src.start();
+  });
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function getPayload() {
+  const fileInput = $('file');
+  if (fileInput.files && fileInput.files[0]) {
+    const f = fileInput.files[0];
+    return { name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) };
+  }
+  // embedded synthetic sample — no fetch, so this works on localhost and GitHub Pages alike
+  const name = $('payload').value;
+  const sample = SAMPLES.find((s) => s.name === name);
+  if (!sample) throw new Error(`unknown sample: ${name}`);
+  return { name: sample.name, bytes: base64ToBytes(sample.b64) };
+}
+
+async function transmit() {
+  $('go').disabled = true;
+  try {
+    if (!ggwave) await loadGgwave();
+    if (!ctx) ctx = new AudioContext({ sampleRate: 48000 });
+    if (ctx.state === 'suspended') await ctx.resume();
+
+    const { name, bytes } = await getPayload();
+    const binary = isBinaryName(name);
+    const encoding = binary ? 'b64' : 'utf8';
+    const dataStr = binary ? bytesToBase64(bytes) : new TextDecoder().decode(bytes);
+    const sha = await sha256hex(bytes);
+    const frames = buildFrames({ name, data: dataStr, encoding, sha });
+    const protocol = PROTO[$('protocol').value];
+    const volume = parseInt($('vol').value, 10);
+
+    $('s-file').textContent = name;
+    $('s-bytes').textContent = bytes.length + ' B';
+    $('s-frames').textContent = frames.length;
+    $('s-sha').textContent = sha.slice(0, 24) + '…';
+    $('s-rate').textContent = '—';
+    $('s-status').textContent = 'transmitting…';
+
+    const t0 = performance.now();
+    for (let i = 0; i < frames.length; i++) {
+      const wf = ggwave.encode(instance, frames[i], protocol, volume);
+      await playWaveform(wf);
+      $('fill').style.width = ((i + 1) / frames.length * 100) + '%';
+      $('s-time').textContent = ((performance.now() - t0) / 1000).toFixed(1) + ' s';
+      if (i < frames.length - 1) await sleep(GAP_MS);
+    }
+    const secs = (performance.now() - t0) / 1000;
+    $('s-status').textContent = 'done ✓';
+    $('s-time').textContent = secs.toFixed(1) + ' s';
+    $('s-rate').textContent = (bytes.length / secs).toFixed(1) + ' B/s';
+  } catch (e) {
+    $('s-status').textContent = 'error';
+    alert(e.message);
+    console.error(e);
+  } finally {
+    $('go').disabled = false;
+  }
+}
+
+$('vol').addEventListener('input', () => ($('vol-val').textContent = $('vol').value));
+$('protocol').addEventListener('change', () => {
+  $('ultra-warn').style.display = $('protocol').value.startsWith('ULTRA') ? 'block' : 'none';
+});
+$('go').addEventListener('click', transmit);
+</script>
+</body>
+</html>

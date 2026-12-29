@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SoundLeak</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font: 16px/1.6 system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    background: #0d1017; color: #e7ecf3; padding: 28px 20px; max-width: 640px; margin: 0 auto;
+  }
+  h1 { font-size: 24px; margin: 0 0 4px; }
+  .sub { color: #8b97a7; margin-bottom: 24px; }
+  .tiles { display: flex; gap: 14px; margin-bottom: 24px; }
+  a.tile {
+    flex: 1; text-decoration: none; color: inherit; background: #151a23; border: 1px solid #222a37;
+    border-radius: 14px; padding: 20px; transition: border-color .15s, transform .1s;
+  }
+  a.tile:hover { border-color: #ffd240; transform: translateY(-2px); }
+  a.tile .emoji { font-size: 30px; }
+  a.tile h2 { font-size: 17px; margin: 10px 0 4px; }
+  a.tile p { margin: 0; font-size: 13px; color: #8b97a7; }
+  .card { background: #151a23; border: 1px solid #222a37; border-radius: 14px; padding: 18px 20px; }
+  .card h3 { margin: 0 0 10px; font-size: 14px; text-transform: uppercase; letter-spacing: .05em; color: #8b97a7; }
+  ol { margin: 0; padding-left: 20px; }
+  ol li { margin-bottom: 8px; }
+  code { background: #0d1017; padding: 2px 6px; border-radius: 5px; font-size: 13px; }
+  .note { font-size: 12px; color: #c7903a; margin-top: 14px; }
+  footer { color: #5a6678; font-size: 12px; margin-top: 26px; }
+  a { color: #ffd240; }
+</style>
+</head>
+<body>
+  <h1>🔊 SoundLeak</h1>
+  <div class="sub">A secret can leave a laptop through <b>sound alone</b> — no network, no USB, no pairing. Verified byte-for-byte. An awareness demo.</div>
+
+  <div class="tiles">
+    <a class="tile" href="transmitter/">
+      <div class="emoji">🔊</div>
+      <h2>Transmitter</h2>
+      <p>Open on the laptop. Plays a synthetic payload as data tones.</p>
+    </a>
+    <a class="tile" href="receiver/">
+      <div class="emoji">🎤</div>
+      <h2>Receiver</h2>
+      <p>Open on the phone. Listens, decodes, and checksums it.</p>
+    </a>
+  </div>
+
+  <div class="card">
+    <h3>Run the demo</h3>
+    <ol>
+      <li>On the <b>phone</b>, open this page over <b>https</b> and tap <b>Receiver</b> → <b>Start listening</b> (allow mic).</li>
+      <li>On the <b>laptop</b>, open <b>Transmitter</b>, pick a payload, choose <code>Audible — Fast</code>, and hit <b>Transmit</b>.</li>
+      <li>Hold the phone near the laptop speaker. Watch it fill up and flash <b>MATCH ✓</b>.</li>
+    </ol>
+    <div class="note">The mic only works on https or <code>localhost</code>. Use the laptop speaker or a wired connection — Bluetooth codecs wreck the signal, especially ultrasound.</div>
+  </div>
+
+  <footer>
+    Personal, educational demo. Synthetic payloads and your own devices only — see the
+    <a href="https://github.com/atharva-729/sound-leak#readme">README</a> for scope &amp; guardrails.
+  </footer>
+</body>
+</html>

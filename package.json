@@ -1,0 +1,13 @@
+{
+  "name": "sound-leak",
+  "version": "0.1.0",
+  "description": "Acoustic covert-channel awareness demo — data over sound, byte-verified.",
+  "type": "module",
+  "scripts": {
+    "test": "node test/roundtrip.mjs"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "ggwave": "^0.4.0"
+  }
+}

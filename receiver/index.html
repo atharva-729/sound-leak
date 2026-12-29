@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SoundLeak — Receiver</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font: 16px/1.5 system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    background: #0d1017; color: #e7ecf3; padding: 20px; max-width: 560px; margin: 0 auto;
+  }
+  h1 { font-size: 20px; margin: 0 0 2px; }
+  .sub { color: #8b97a7; font-size: 13px; margin-bottom: 18px; }
+  .card { background: #151a23; border: 1px solid #222a37; border-radius: 12px; padding: 18px; margin-bottom: 16px; }
+  button {
+    width: 100%; padding: 16px; border: 0; border-radius: 10px; font: 600 16px system-ui; cursor: pointer;
+    background: #ffd240; color: #1a1300;
+  }
+  button.stop { background: #e05656; color: #fff; }
+  .bar { height: 10px; background: #222a37; border-radius: 6px; overflow: hidden; margin: 14px 0 10px; }
+  .bar > i { display: block; height: 100%; width: 0; background: #ffd240; transition: width .15s; }
+  .stat { display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; padding: 3px 0; }
+  .stat b { color: #fff; font-weight: 600; }
+  .muted { color: #8b97a7; }
+  .verdict { font-size: 22px; font-weight: 700; text-align: center; padding: 14px; border-radius: 10px; margin-top: 4px; }
+  .verdict.ok { background: #10351f; color: #5ee08a; }
+  .verdict.bad { background: #3a1414; color: #ff7a7a; }
+  pre { background: #0d1017; border: 1px solid #222a37; border-radius: 8px; padding: 12px; overflow: auto; font-size: 12px; white-space: pre-wrap; word-break: break-word; }
+  img.out { image-rendering: pixelated; width: 128px; height: 128px; border: 1px solid #2a3340; border-radius: 8px; background: #000; }
+  .hide { display: none; }
+  a.dl { display: inline-block; margin-top: 10px; color: #ffd240; font-size: 13px; }
+  .hint { font-size: 12px; color: #8b97a7; margin-top: 10px; }
+</style>
+</head>
+<body>
+  <h1>🎤 SoundLeak — Receiver</h1>
+  <div class="sub">Tap listen, then play the transmitter. Everything decodes <b>in this page</b> — nothing is sent anywhere.</div>
+
+  <div class="card">
+    <button id="toggle">▶ Start listening</button>
+    <div class="hint" id="ctx-hint"></div>
+  </div>
+
+  <div class="card">
+    <div class="bar"><i id="fill"></i></div>
+    <div class="stat"><span class="muted">status</span><b id="s-status">idle</b></div>
+    <div class="stat"><span class="muted">file</span><b id="s-file">—</b></div>
+    <div class="stat"><span class="muted">chunks</span><b id="s-chunks">—</b></div>
+    <div class="stat"><span class="muted">elapsed</span><b id="s-time">—</b></div>
+    <div class="stat"><span class="muted">effective rate</span><b id="s-rate">—</b></div>
+  </div>
+
+  <div class="card hide" id="result">
+    <div class="verdict" id="verdict">—</div>
+    <div style="margin-top:12px">
+      <div class="stat"><span class="muted">expected sha</span><b id="s-exp" style="font-size:11px">—</b></div>
+      <div class="stat"><span class="muted">computed sha</span><b id="s-got" style="font-size:11px">—</b></div>
+      <div class="stat"><span class="muted">missed chunks</span><b id="s-missed">—</b></div>
+    </div>
+    <div id="render" style="margin-top:14px"></div>
+    <a class="dl hide" id="dl" href="#" download="run.json">⬇ download run.json</a>
+  </div>
+
+<script src="../lib/ggwave.js"></script>
+<script type="module">
+import { parseFrame, Reassembler } from '../shared/protocol.js';
+
+const $ = (id) => document.getElementById(id);
+let ggwave, instance, ctx, stream, node, source, listening = false;
+let rx, t0, lastRun = null;
+
+async function sha256hex(bytes) {
+  const h = await crypto.subtle.digest('SHA-256', bytes);
+  return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+function base64ToBytes(b64) {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+async function loadGgwave() {
+  ggwave = await ggwave_factory();
+  if (ggwave.disableLog) ggwave.disableLog();
+  const p = ggwave.getDefaultParameters();
+  p.sampleRateInp = 48000;
+  p.sampleRateOut = 48000;
+  instance = ggwave.init(p);
+}
+
+function resetRun() {
+  rx = new Reassembler();
+  t0 = null;
+  $('fill').style.width = '0';
+  $('s-file').textContent = '—';
+  $('s-chunks').textContent = '—';
+  $('s-time').textContent = '—';
+  $('s-rate').textContent = '—';
+  $('result').classList.add('hide');
+  $('render').innerHTML = '';
+  $('dl').classList.add('hide');
+}
+
+function onFrame(parsed) {
+  if (!parsed) return;
+  const before = rx.received;
+  const gotStart = !rx.start && parsed.type === 'start';
+  const wasNew = rx.ingest(parsed);
+  if (!wasNew) return;
+  if (t0 === null) t0 = performance.now();
+
+  if (gotStart) {
+    $('s-file').textContent = rx.start.name;
+    $('s-status').textContent = 'receiving…';
+  }
+  if (rx.total !== null) {
+    $('s-chunks').textContent = `${rx.received} / ${rx.total}`;
+    $('fill').style.width = (rx.received / rx.total * 100) + '%';
+  } else {
+    $('s-chunks').textContent = `${rx.received} / ?`;
+  }
+  $('s-time').textContent = ((performance.now() - t0) / 1000).toFixed(1) + ' s';
+  if (before !== rx.received && rx.complete) finish();
+}
+
+async function finish() {
+  const secs = (performance.now() - t0) / 1000;
+  const assembled = rx.assemble();
+  const bytes = rx.start.encoding === 'b64' ? base64ToBytes(assembled) : new TextEncoder().encode(assembled);
+  const gotSha = await sha256hex(bytes);
+  const ok = gotSha === rx.start.sha;
+
+  $('s-status').textContent = 'complete';
+  $('s-time').textContent = secs.toFixed(1) + ' s';
+  $('s-rate').textContent = (bytes.length / secs).toFixed(1) + ' B/s';
+
+  $('result').classList.remove('hide');
+  const v = $('verdict');
+  v.textContent = ok ? 'MATCH ✓  byte-for-byte' : 'CORRUPT ✗';
+  v.className = 'verdict ' + (ok ? 'ok' : 'bad');
+  $('s-exp').textContent = rx.start.sha.slice(0, 24) + '…';
+  $('s-got').textContent = gotSha.slice(0, 24) + '…';
+  const missed = rx.missing || [];
+  $('s-missed').textContent = missed.length ? missed.join(', ') : 'none';
+
+  renderPayload(rx.start.name, rx.start.encoding, assembled, bytes);
+
+  lastRun = {
+    file: rx.start.name, success: ok, bytes: bytes.length,
+    chunks_total: rx.total, chunks_received: rx.received,
+    missed_chunks: missed, duration_s: +secs.toFixed(2),
+    effective_bytes_per_s: +(bytes.length / secs).toFixed(2),
+    expected_sha256: rx.start.sha, computed_sha256: gotSha,
+    at: new Date().toISOString(),
+  };
+  const blob = new Blob([JSON.stringify(lastRun, null, 2)], { type: 'application/json' });
+  $('dl').href = URL.createObjectURL(blob);
+  $('dl').classList.remove('hide');
+
+  stopListening();
+}
+
+function renderPayload(name, encoding, assembled, bytes) {
+  const el = $('render');
+  if (encoding === 'b64' && /\.(png|jpg|jpeg|gif|ico)$/i.test(name)) {
+    el.innerHTML = '<div class="muted" style="font-size:12px;margin-bottom:6px">decoded image</div>';
+    const img = document.createElement('img');
+    img.className = 'out';
+    img.src = 'data:image/png;base64,' + assembled;
+    el.appendChild(img);
+  } else {
+    const pre = document.createElement('pre');
+    pre.textContent = new TextDecoder().decode(bytes);
+    el.innerHTML = '<div class="muted" style="font-size:12px;margin-bottom:6px">decoded text</div>';
+    el.appendChild(pre);
+  }
+}
+
+async function startListening() {
+  if (!ggwave) await loadGgwave();
+  stream = await navigator.mediaDevices.getUserMedia({
+    audio: {
+      echoCancellation: false,
+      noiseSuppression: false,
+      autoGainControl: false,
+    },
+  });
+  ctx = new AudioContext({ sampleRate: 48000 });
+  if (ctx.state === 'suspended') await ctx.resume();
+  $('ctx-hint').textContent = `mic @ ${ctx.sampleRate} Hz` + (ctx.sampleRate !== 48000 ? ' (expected 48000 — decode may suffer)' : '');
+
+  source = ctx.createMediaStreamSource(stream);
+  node = ctx.createScriptProcessor(1024, 1, 1);
+  node.onaudioprocess = (e) => {
+    const f32 = e.inputBuffer.getChannelData(0);
+    const res = ggwave.decode(instance, new Int8Array(f32.buffer, f32.byteOffset, f32.byteLength));
+    if (res && res.length > 0) {
+      const txt = new TextDecoder().decode(new Uint8Array(res.buffer, res.byteOffset, res.length));
+      onFrame(parseFrame(txt));
+    }
+  };
+  source.connect(node);
+  node.connect(ctx.destination); // keep the graph alive (some browsers need a sink)
+
+  resetRun();
+  $('s-status').textContent = 'listening…';
+  listening = true;
+  const b = $('toggle');
+  b.textContent = '■ Stop';
+  b.classList.add('stop');
+}
+
+function stopListening() {
+  listening = false;
+  if (node) { node.onaudioprocess = null; node.disconnect(); node = null; }
+  if (source) { source.disconnect(); source = null; }
+  if (stream) { stream.getTracks().forEach((t) => t.stop()); stream = null; }
+  if (ctx) { ctx.close(); ctx = null; }
+  const b = $('toggle');
+  b.textContent = '▶ Start listening';
+  b.classList.remove('stop');
+  if ($('s-status').textContent === 'listening…' || $('s-status').textContent === 'receiving…') {
+    $('s-status').textContent = 'stopped';
+  }
+}
+
+$('toggle').addEventListener('click', async () => {
+  try {
+    if (listening) stopListening();
+    else await startListening();
+  } catch (e) {
+    $('s-status').textContent = 'error';
+    alert(e.message + '\n\n(mic needs https or localhost, and permission)');
+    console.error(e);
+  }
+});
+</script>
+</body>
+</html>
