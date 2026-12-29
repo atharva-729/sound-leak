@@ -40,7 +40,8 @@
 
   <div class="card">
     <button id="toggle">▶ Start listening</button>
-    <label style="display:flex; align-items:center; gap:8px; margin-top:12px; font-size:14px; color:#c3ccd9; cursor:pointer; text-transform:none; letter-spacing:0">
+    <!-- Inaudible (SSB-shifted) mode hidden: unreliable over air. Checkbox kept (display:none) so decode JS stays valid and defaults to normal. -->
+    <label style="display:none; align-items:center; gap:8px; margin-top:12px; font-size:14px; color:#c3ccd9; cursor:pointer; text-transform:none; letter-spacing:0">
       <input type="checkbox" id="inaudible" style="width:18px; height:18px" />
       🔇 Inaudible mode — expect a shifted (~19–23 kHz) signal
     </label>
