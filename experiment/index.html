@@ -102,6 +102,10 @@
       <button id="toggle">▶ Arm &amp; listen</button>
       <button id="logfail" class="ghost" title="Log the current partial run as a failure and reset">Log partial as fail</button>
     </div>
+    <label style="display:flex; align-items:center; gap:8px; margin-top:12px; font-size:13px; color:#c3ccd9; cursor:pointer; text-transform:none; letter-spacing:0">
+      <input type="checkbox" id="inaudible" style="width:17px; height:17px" />
+      🔇 Inaudible mode (down-shift ~19–23 kHz before decoding)
+    </label>
     <div class="hint" id="ctx-hint"></div>
   </div>
 
@@ -145,6 +149,7 @@
 <script type="module">
 import { parseFrame, Reassembler } from '../shared/protocol.js';
 import { SAMPLES } from '../transmitter/samples.js'; // the originals, to show "sent" beside "received"
+import { makeDownmixer } from '../shared/ssb.js';
 
 const $ = (id) => document.getElementById(id);
 const KEY = 'soundleak_runs_v1';
@@ -221,6 +226,7 @@ function conditions() {
     distance_cm: parseFloat($('dist').value) || 0,
     link: $('link').value,
     volume: $('volume').value ? parseInt($('volume').value, 10) : null,
+    inaudible: $('inaudible').checked,
     note: $('note').value || '',
   };
 }
@@ -279,8 +285,10 @@ async function start() {
   $('ctx-hint').textContent = `mic @ ${ctx.sampleRate} Hz` + (ctx.sampleRate !== 48000 ? ' — expected 48000; decode may suffer' : '');
   source = ctx.createMediaStreamSource(stream);
   node = ctx.createScriptProcessor(1024, 1, 1);
+  const downmix = $('inaudible').checked ? makeDownmixer() : null;
   node.onaudioprocess = (e) => {
-    const f32 = e.inputBuffer.getChannelData(0);
+    let f32 = e.inputBuffer.getChannelData(0);
+    if (downmix) f32 = downmix(f32);
     const res = ggwave.decode(instance, new Int8Array(f32.buffer, f32.byteOffset, f32.byteLength));
     if (res && res.length > 0) onFrame(parseFrame(new TextDecoder().decode(new Uint8Array(res.buffer, res.byteOffset, res.length))));
   };
@@ -398,7 +406,7 @@ function download(name, text, type) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 function toCSV() {
-  const cols = ['n','at','protocol','distance_cm','link','volume','note','file','success','bytes','chunks_received','chunks_total','missed','duration_s','bps'];
+  const cols = ['n','at','protocol','inaudible','distance_cm','link','volume','note','file','success','bytes','chunks_received','chunks_total','missed','duration_s','bps'];
   const esc = (v) => { v = v==null?'':String(v); return /[",\n]/.test(v) ? '"'+v.replace(/"/g,'""')+'"' : v; };
   return [cols.join(','), ...runs.map((r) => cols.map((c) => esc(r[c])).join(','))].join('\n');
 }

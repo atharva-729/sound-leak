@@ -70,6 +70,7 @@
           <option value="ULTRASOUND_NORMAL">Ultrasound — Normal</option>
           <option value="ULTRASOUND_FAST">Ultrasound — Fast</option>
           <option value="ULTRASOUND_FASTEST">Ultrasound — Fastest</option>
+          <option value="INAUDIBLE">🔇 Inaudible — ~19–23 kHz (shifted)</option>
         </select>
       </div>
       <div>
@@ -98,6 +99,7 @@
 <script type="module">
 import { buildFrames } from '../shared/protocol.js';
 import { SAMPLES } from './samples.js';
+import { upshift } from '../shared/ssb.js';
 
 const $ = (id) => document.getElementById(id);
 const PROTO = {}; // filled after ggwave loads
@@ -166,9 +168,8 @@ async function loadGgwave() {
   }
 }
 
-// play one frame's waveform; resolves when the sound ends
-function playWaveform(int8wf) {
-  const f32 = new Float32Array(int8wf.buffer, int8wf.byteOffset, int8wf.length / 4);
+// play one frame's Float32 waveform; resolves when the sound ends
+function playFloat(f32) {
   const buf = ctx.createBuffer(1, f32.length, 48000);
   buf.getChannelData(0).set(f32);
   const src = ctx.createBufferSource();
@@ -208,7 +209,8 @@ async function transmit() {
     const dataStr = binary ? bytesToBase64(bytes) : new TextDecoder().decode(bytes);
     const sha = await sha256hex(bytes);
     const frames = buildFrames({ name, data: dataStr, encoding, sha });
-    const protocol = PROTO[$('protocol').value];
+    const inaudible = $('protocol').value === 'INAUDIBLE';
+    const protocol = inaudible ? PROTO['ULTRASOUND_FAST'] : PROTO[$('protocol').value];
     const volume = parseInt($('vol').value, 10);
 
     $('s-file').textContent = name;
@@ -221,7 +223,9 @@ async function transmit() {
     const t0 = performance.now();
     for (let i = 0; i < frames.length; i++) {
       const wf = ggwave.encode(instance, frames[i], protocol, volume);
-      await playWaveform(wf);
+      let f32 = new Float32Array(wf.buffer, wf.byteOffset, wf.length / 4);
+      if (inaudible) f32 = upshift(f32);
+      await playFloat(f32);
       $('fill').style.width = ((i + 1) / frames.length * 100) + '%';
       $('s-time').textContent = ((performance.now() - t0) / 1000).toFixed(1) + ' s';
       if (i < frames.length - 1) await sleep(GAP_MS);
@@ -243,7 +247,8 @@ $('payload').addEventListener('change', renderPreview);
 $('file').addEventListener('change', renderPreview);
 $('vol').addEventListener('input', () => ($('vol-val').textContent = $('vol').value));
 $('protocol').addEventListener('change', () => {
-  $('ultra-warn').style.display = $('protocol').value.startsWith('ULTRA') ? 'block' : 'none';
+  const v = $('protocol').value;
+  $('ultra-warn').style.display = (v.startsWith('ULTRA') || v === 'INAUDIBLE') ? 'block' : 'none';
 });
 $('go').addEventListener('click', transmit);
 renderPreview(); // show the default payload on load

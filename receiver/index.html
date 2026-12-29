@@ -40,6 +40,10 @@
 
   <div class="card">
     <button id="toggle">▶ Start listening</button>
+    <label style="display:flex; align-items:center; gap:8px; margin-top:12px; font-size:14px; color:#c3ccd9; cursor:pointer; text-transform:none; letter-spacing:0">
+      <input type="checkbox" id="inaudible" style="width:18px; height:18px" />
+      🔇 Inaudible mode — expect a shifted (~19–23 kHz) signal
+    </label>
     <div class="hint" id="ctx-hint"></div>
   </div>
 
@@ -66,10 +70,11 @@
 <script src="../lib/ggwave.js"></script>
 <script type="module">
 import { parseFrame, Reassembler } from '../shared/protocol.js';
+import { makeDownmixer } from '../shared/ssb.js';
 
 const $ = (id) => document.getElementById(id);
 let ggwave, instance, ctx, stream, node, source, listening = false;
-let rx, t0, lastRun = null;
+let rx, t0, lastRun = null, downmix = null;
 
 async function sha256hex(bytes) {
   const h = await crypto.subtle.digest('SHA-256', bytes);
@@ -194,8 +199,10 @@ async function startListening() {
 
   source = ctx.createMediaStreamSource(stream);
   node = ctx.createScriptProcessor(1024, 1, 1);
+  downmix = $('inaudible').checked ? makeDownmixer() : null;
   node.onaudioprocess = (e) => {
-    const f32 = e.inputBuffer.getChannelData(0);
+    let f32 = e.inputBuffer.getChannelData(0);
+    if (downmix) f32 = downmix(f32);
     const res = ggwave.decode(instance, new Int8Array(f32.buffer, f32.byteOffset, f32.byteLength));
     if (res && res.length > 0) {
       const txt = new TextDecoder().decode(new Uint8Array(res.buffer, res.byteOffset, res.length));
