@@ -30,25 +30,34 @@ If a phase ever tempts you to reach for real data "to make it realistic" — don
 
 ## Quick start / live demo
 
-The **receiver** needs a secure context (https or `localhost`) for the mic. Easiest path to a phone:
+It's **one page** (`index.html`): open it on the laptop and pick **📤 Send**, open it on the phone
+and pick **📡 Receive**. The receiver needs a secure context (https or `localhost`) for the mic.
+Easiest path to a phone:
 
 1. **Host it:** push this repo and enable **GitHub Pages** (Settings → Pages → deploy from `main`,
    root). The site serves at `https://<user>.github.io/sound-leak/`.
-2. **On the phone:** open that URL → **Receiver** → **Start listening** (allow mic).
-3. **On the laptop:** open the same URL → **Transmitter**, pick a payload, choose `Audible — Fast`,
-   and **Transmit**. Hold the phone near the laptop speaker and watch it flash **MATCH ✓**.
+2. **On the phone:** open that URL → **📡 Receive** → **Start listening** (allow mic).
+3. **On the laptop:** open the same URL → **📤 Send**, pick a secret, choose a sound
+   (`🔈 Audible` to hear it, `🔇 Ultrasound` to go near-silent), and **Transmit**. Hold the phone
+   near the laptop speaker and watch it flash **MATCH ✓**, with the original shown beside what arrived.
 
 Prefer to stay local first? Serve the repo root and use `localhost` (also a secure context):
 
 ```bash
 python -m http.server 8000
-# transmitter: http://localhost:8000/transmitter/
-# receiver:    http://localhost:8000/receiver/
+# single page (send + receive): http://localhost:8000/
+# classic split view:           http://localhost:8000/transmitter/  and  /receiver/
 ```
 
-The transmitter ships the synthetic payloads **embedded** (`transmitter/samples.js`), so it needs no
+The page ships the synthetic payloads **embedded** (`transmitter/samples.js`), so it needs no
 payload files at runtime and works the same on `localhost` or Pages. Regenerate them any time with
 `python make_payloads.py` (writes to the gitignored `payloads/`, used by the offline test).
+
+**Compression:** Send compresses the payload with gzip first *only when it helps* — the receiver
+auto-detects from the start frame, so there's no toggle to mismatch. Text/JSON shrinks (the demo
+config drops 616 → ~324 B, cutting its transfer time by ~30%); high-entropy data like keys and the
+already-compressed PNG can't shrink, so they're sent raw with no penalty. The integrity SHA-256 is
+always taken over the *original* bytes, so compression is transparent to the MATCH check.
 
 ---
 
@@ -97,24 +106,29 @@ sound-leak/
 ├── README.md
 ├── STORY.md                # demo-facing framing / mitigations
 ├── LICENSE
-├── index.html              # landing page (links to both ends)
+├── index.html              # the unified single page: 📤 Send + 📡 Receive in one
+├── THREAT-LANDSCAPE.md      # cited background: acoustic exfil, facility rules, mitigations
 ├── .nojekyll               # serve files as-is on GitHub Pages
 ├── package.json            # pulls in the ggwave JS/WASM build
 ├── make_payloads.py        # generates the synthetic test files
 ├── payloads/               # generated, synthetic only (gitignored)
 ├── lib/
-│   └── ggwave.js           # vendored JS/WASM build (used by both pages)
+│   └── ggwave.js           # vendored JS/WASM build (used by every page)
 ├── shared/
-│   └── protocol.js         # framing/chunking/checksum, shared by both ends + tests
+│   ├── protocol.js         # framing/chunking/checksum, shared by all ends + tests
+│   ├── pack.js             # optional gzip compression (native CompressionStream)
+│   └── ssb.js              # frequency-shift DSP for the (hidden) inaudible mode
 ├── test/
-│   └── roundtrip.mjs       # Phase 0 offline sanity check (no audio)
+│   └── roundtrip.mjs       # Phase 0 offline sanity check (no audio), incl. gzip path
 ├── transmitter/
-│   ├── index.html          # laptop transmitter (a web page)
+│   ├── index.html          # classic split-view transmitter (laptop)
 │   └── samples.js          # embedded synthetic payloads (no runtime fetch)
 ├── receiver/
-│   └── index.html          # phone receiver (no app)
+│   └── index.html          # classic split-view receiver (phone)
 ├── experiment/
-│   └── index.html          # Phase 4 lab: tag runs, auto-log, CSV/JSON + chart
+│   └── index.html          # measurement lab: tag runs, auto-log, CSV/JSON + chart
+├── ceiling/
+│   └── index.html          # cross-device hardware frequency-ceiling test
 └── results/                # accuracy + timing logs, charts (gitignored)
 ```
 

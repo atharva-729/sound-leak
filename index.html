@@ -8,61 +8,451 @@
   :root { color-scheme: dark; }
   * { box-sizing: border-box; }
   body {
-    margin: 0; font: 16px/1.6 system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
-    background: #0d1017; color: #e7ecf3; padding: 28px 20px; max-width: 640px; margin: 0 auto;
+    margin: 0; font: 15px/1.5 system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    background: #0d1017; color: #e7ecf3; padding: 22px 18px 40px; max-width: 640px; margin: 0 auto;
   }
-  h1 { font-size: 24px; margin: 0 0 4px; }
-  .sub { color: #8b97a7; margin-bottom: 24px; }
-  .tiles { display: flex; gap: 14px; margin-bottom: 24px; }
-  a.tile {
-    flex: 1; text-decoration: none; color: inherit; background: #151a23; border: 1px solid #222a37;
-    border-radius: 14px; padding: 20px; transition: border-color .15s, transform .1s;
+  h1 { font-size: 22px; margin: 0 0 2px; }
+  .sub { color: #8b97a7; font-size: 13px; margin-bottom: 18px; }
+  .card { background: #151a23; border: 1px solid #222a37; border-radius: 12px; padding: 18px; margin-bottom: 16px; }
+  label { display: block; font-size: 12px; color: #8b97a7; text-transform: uppercase; letter-spacing: .04em; margin-bottom: 6px; }
+  select, input[type=file] { width: 100%; background: #0d1017; color: #e7ecf3; border: 1px solid #2a3340; border-radius: 8px; padding: 10px; font: inherit; }
+  .row { display: flex; gap: 14px; }
+  .row > div { flex: 1; }
+  input[type=range] { width: 100%; }
+  button {
+    width: 100%; padding: 14px; border: 0; border-radius: 10px; font: 600 15px system-ui;
+    background: #ffd240; color: #1a1300; cursor: pointer; margin-top: 4px;
   }
-  a.tile:hover { border-color: #ffd240; transform: translateY(-2px); }
-  a.tile .emoji { font-size: 30px; }
-  a.tile h2 { font-size: 17px; margin: 10px 0 4px; }
-  a.tile p { margin: 0; font-size: 13px; color: #8b97a7; }
-  .card { background: #151a23; border: 1px solid #222a37; border-radius: 14px; padding: 18px 20px; }
-  .card h3 { margin: 0 0 10px; font-size: 14px; text-transform: uppercase; letter-spacing: .05em; color: #8b97a7; }
-  ol { margin: 0; padding-left: 20px; }
-  ol li { margin-bottom: 8px; }
-  code { background: #0d1017; padding: 2px 6px; border-radius: 5px; font-size: 13px; }
-  .note { font-size: 12px; color: #c7903a; margin-top: 14px; }
-  footer { color: #5a6678; font-size: 12px; margin-top: 26px; }
+  button:disabled { background: #39414f; color: #8b97a7; cursor: default; }
+  button.stop { background: #e05656; color: #fff; }
+  /* mode switch */
+  .modes { display: flex; gap: 8px; background: #0d1017; border: 1px solid #222a37; border-radius: 12px; padding: 6px; margin-bottom: 16px; }
+  .modes button { margin: 0; background: transparent; color: #8b97a7; font-weight: 600; padding: 11px; }
+  .modes button.active { background: #1f2733; color: #fff; }
+  .bar { height: 9px; background: #222a37; border-radius: 6px; overflow: hidden; margin: 12px 0 8px; }
+  .bar > i { display: block; height: 100%; width: 0; background: #ffd240; transition: width .15s; }
+  .stat { display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; padding: 3px 0; font-size: 14px; }
+  .stat b { color: #fff; font-weight: 600; }
+  .muted { color: #8b97a7; }
+  .chk { display: flex; align-items: center; gap: 9px; margin-top: 14px; font-size: 14px; color: #c3ccd9; cursor: pointer; text-transform: none; letter-spacing: 0; }
+  .chk input { width: 18px; height: 18px; }
+  .warn { font-size: 12px; color: #c7903a; margin-top: 8px; }
+  #vol-val { color: #e7ecf3; }
+  .preview { background: #0d1017; border: 1px solid #222a37; border-radius: 8px; padding: 12px; margin-top: 6px; min-height: 60px; }
+  .preview .pv-meta { font-size: 11px; color: #8b97a7; margin-bottom: 8px; font-variant-numeric: tabular-nums; }
+  .preview img, img.out { image-rendering: pixelated; background: #000; border-radius: 4px; display: block; }
+  .preview img { width: 88px; height: 88px; }
+  .preview pre, pre.out { margin: 0; max-height: 160px; overflow: auto; font-size: 11px; white-space: pre-wrap; word-break: break-word; color: #e7ecf3; }
+  .preview .na { color: #8b97a7; font-size: 13px; }
+  .verdict { font-size: 20px; font-weight: 700; text-align: center; padding: 13px; border-radius: 10px; margin-top: 4px; }
+  .verdict.ok { background: #10351f; color: #5ee08a; }
+  .verdict.bad { background: #3a1414; color: #ff7a7a; }
+  .hide { display: none; }
   a { color: #ffd240; }
+  a.dl { display: inline-block; margin-top: 10px; font-size: 13px; }
+  .hint { font-size: 12px; color: #8b97a7; margin-top: 10px; }
+  /* sent vs received */
+  .cmp { display: flex; gap: 14px; margin-top: 14px; }
+  .cmp > div { flex: 1; min-width: 0; }
+  .cmp h4 { margin: 0 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: #8b97a7; font-weight: 600; }
+  .cmp pre.out { max-height: 150px; }
+  .cmp img.out { width: 110px; height: 110px; border: 1px solid #2a3340; }
+  footer { color: #5a6678; font-size: 12px; margin-top: 24px; }
 </style>
 </head>
 <body>
   <h1>🔊 SoundLeak</h1>
-  <div class="sub">A secret can leave a laptop through <b>sound alone</b> — no network, no USB, no pairing. Verified byte-for-byte. An awareness demo.</div>
+  <div class="sub">A secret leaves one device through <b>sound alone</b> — no network, no USB, no pairing — and arrives <b>byte-for-byte</b> on another. Open this page on a laptop to <b>Send</b>, on a phone to <b>Receive</b>. Synthetic data only.</div>
 
-  <div class="tiles">
-    <a class="tile" href="transmitter/">
-      <div class="emoji">🔊</div>
-      <h2>Transmitter</h2>
-      <p>Open on the laptop. Plays a synthetic payload as data tones.</p>
-    </a>
-    <a class="tile" href="receiver/">
-      <div class="emoji">🎤</div>
-      <h2>Receiver</h2>
-      <p>Open on the phone. Listens, decodes, and checksums it.</p>
-    </a>
+  <div class="modes">
+    <button id="m-send" class="active">📤 Send &nbsp;(laptop)</button>
+    <button id="m-recv">📡 Receive &nbsp;(phone)</button>
   </div>
 
-  <div class="card">
-    <h3>Run the demo</h3>
-    <ol>
-      <li>On the <b>phone</b>, open this page over <b>https</b> and tap <b>Receiver</b> → <b>Start listening</b> (allow mic).</li>
-      <li>On the <b>laptop</b>, open <b>Transmitter</b>, pick a payload, choose <code>Audible — Fast</code>, and hit <b>Transmit</b>.</li>
-      <li>Hold the phone near the laptop speaker. Watch it fill up and flash <b>MATCH ✓</b>.</li>
-    </ol>
-    <div class="note">The mic only works on https or <code>localhost</code>. Use the laptop speaker or a wired connection — Bluetooth codecs wreck the signal, especially ultrasound.</div>
-    <p style="margin:14px 0 0; font-size:13px; color:#8b97a7">Measuring accuracy &amp; speed across conditions? → <a href="experiment/">Experiment lab</a> 🧪 &nbsp;·&nbsp; Curious how high your gear reaches? → <a href="ceiling/">Hardware ceiling test</a> 📏</p>
-  </div>
+  <!-- ============ SEND ============ -->
+  <section id="send">
+    <div class="card">
+      <label for="payload">Secret to leak (synthetic)</label>
+      <select id="payload">
+        <option value="api_keys.txt">api_keys.txt — fake API keys</option>
+        <option value="config.json">config.json — settings blob</option>
+        <option value="tiny.png">tiny.png — a 16×16 image</option>
+      </select>
+      <div style="margin-top:12px">
+        <label for="file">…or pick your own synthetic file</label>
+        <input type="file" id="file" />
+      </div>
+
+      <div style="margin-top:14px">
+        <label>What will be sent</label>
+        <div class="preview" id="preview"><span class="na">—</span></div>
+      </div>
+
+      <div class="row" style="margin-top:14px">
+        <div>
+          <label for="protocol">Sound</label>
+          <select id="protocol">
+            <option value="AUDIBLE_FAST" selected>🔈 Audible — you'll hear it</option>
+            <option value="AUDIBLE_NORMAL">🔈 Audible — Normal (slow, robust)</option>
+            <option value="AUDIBLE_FASTEST">🔈 Audible — Fastest</option>
+            <option value="ULTRASOUND_FAST">🔇 Ultrasound — near-silent</option>
+            <option value="ULTRASOUND_NORMAL">🔇 Ultrasound — Normal</option>
+            <option value="ULTRASOUND_FASTEST">🔇 Ultrasound — Fastest (2×)</option>
+          </select>
+        </div>
+        <div>
+          <label for="vol">Volume — <span id="vol-val">15</span></label>
+          <input type="range" id="vol" min="4" max="40" value="15" />
+        </div>
+      </div>
+
+      <label class="chk"><input type="checkbox" id="compress" checked /> Compress first (gzip) — speeds up text; skipped automatically when it wouldn't help</label>
+      <div class="warn" id="ultra-warn" style="display:none">Ultrasound needs the built-in speaker or a wired link — Bluetooth codecs destroy it.</div>
+
+      <button id="go" style="margin-top:14px">▶ Transmit</button>
+    </div>
+
+    <div class="card">
+      <div class="bar"><i id="t-fill"></i></div>
+      <div class="stat"><span class="muted">status</span><b id="t-status">idle</b></div>
+      <div class="stat"><span class="muted">payload</span><b id="t-bytes">—</b></div>
+      <div class="stat"><span class="muted">on the wire</span><b id="t-wire">—</b></div>
+      <div class="stat"><span class="muted">frames</span><b id="t-frames">—</b></div>
+      <div class="stat"><span class="muted">elapsed</span><b id="t-time">—</b></div>
+      <div class="stat"><span class="muted">effective rate</span><b id="t-rate">—</b></div>
+    </div>
+  </section>
+
+  <!-- ============ RECEIVE ============ -->
+  <section id="recv" class="hide">
+    <div class="card">
+      <button id="toggle">▶ Start listening</button>
+      <div class="hint" id="ctx-hint">Allow the mic, then hold this near the sending speaker.</div>
+    </div>
+
+    <div class="card">
+      <div class="bar"><i id="r-fill"></i></div>
+      <div class="stat"><span class="muted">status</span><b id="r-status">idle</b></div>
+      <div class="stat"><span class="muted">file</span><b id="r-file">—</b></div>
+      <div class="stat"><span class="muted">chunks</span><b id="r-chunks">—</b></div>
+      <div class="stat"><span class="muted">elapsed</span><b id="r-time">—</b></div>
+      <div class="stat"><span class="muted">effective rate</span><b id="r-rate">—</b></div>
+    </div>
+
+    <div class="card hide" id="result">
+      <div class="verdict" id="verdict">—</div>
+      <div style="margin-top:12px">
+        <div class="stat"><span class="muted">expected sha</span><b id="r-exp" style="font-size:11px">—</b></div>
+        <div class="stat"><span class="muted">computed sha</span><b id="r-got" style="font-size:11px">—</b></div>
+        <div class="stat"><span class="muted">compressed</span><b id="r-comp">—</b></div>
+        <div class="stat"><span class="muted">missed chunks</span><b id="r-missed">—</b></div>
+      </div>
+      <div id="cmp-wrap"></div>
+      <a class="dl hide" id="dl" href="#" download="run.json">⬇ download run.json</a>
+    </div>
+  </section>
 
   <footer>
-    Personal, educational demo. Synthetic payloads and your own devices only — see the
-    <a href="https://github.com/atharva-729/sound-leak#readme">README</a> for scope &amp; guardrails.
+    Personal, educational demo — <a href="https://github.com/atharva-729/sound-leak#readme">README &amp; guardrails</a>.
+    More: <a href="experiment/">measurement lab</a> 🧪 · <a href="ceiling/">hardware ceiling test</a> 📏 · classic split view: <a href="transmitter/">transmitter</a> / <a href="receiver/">receiver</a>.
   </footer>
+
+<script src="./lib/ggwave.js"></script>
+<script type="module">
+import { buildFrames, parseFrame, Reassembler } from './shared/protocol.js';
+import { packPayload, gunzip } from './shared/pack.js';
+import { SAMPLES } from './transmitter/samples.js';
+
+const $ = (id) => document.getElementById(id);
+const PROTO = {};
+let ggwave, instance;
+let txCtx;                       // AudioContext for sending
+let rxCtx, stream, node, source, listening = false; // receiving
+let rx, t0;
+const GAP_MS = 140;
+const PROTO_KEYS = ['AUDIBLE_NORMAL','AUDIBLE_FAST','AUDIBLE_FASTEST','ULTRASOUND_NORMAL','ULTRASOUND_FAST','ULTRASOUND_FASTEST'];
+
+/* ---------- shared helpers ---------- */
+async function sha256hex(bytes) {
+  const h = await crypto.subtle.digest('SHA-256', bytes);
+  return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+function bytesToBase64(bytes) {
+  let bin = ''; for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin);
+}
+function base64ToBytes(b64) {
+  const bin = atob(b64); const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+const decodeText = (b) => new TextDecoder().decode(b);
+const isBinaryName = (n) => /\.(png|jpg|jpeg|gif|bin|ico)$/i.test(n);
+const isImageName = (n) => /\.(png|jpg|jpeg|gif|ico)$/i.test(n);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const fmtBytes = (n) => n + ' B';
+
+async function loadGgwave() {
+  ggwave = await ggwave_factory();
+  if (ggwave.disableLog) ggwave.disableLog();
+  const p = ggwave.getDefaultParameters();
+  p.sampleRateInp = 48000; p.sampleRateOut = 48000;
+  instance = ggwave.init(p);
+  for (const k of PROTO_KEYS) PROTO[k] = ggwave.ProtocolId['GGWAVE_PROTOCOL_' + k];
+}
+
+// current payload bytes (file picker wins, else embedded sample)
+async function getPayload() {
+  const f = $('file').files && $('file').files[0];
+  if (f) return { name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) };
+  const name = $('payload').value;
+  const s = SAMPLES.find((x) => x.name === name);
+  if (!s) throw new Error('unknown sample: ' + name);
+  return { name: s.name, bytes: base64ToBytes(s.b64) };
+}
+
+// render original bytes into an element (image or text)
+function renderInto(el, name, bytes, encodingKnownBinary) {
+  el.innerHTML = '';
+  const asImage = isImageName(name) || (encodingKnownBinary && isBinaryName(name));
+  if (asImage) {
+    const img = document.createElement('img'); img.className = 'out';
+    img.src = 'data:image/png;base64,' + bytesToBase64(bytes);
+    el.appendChild(img);
+  } else {
+    const pre = document.createElement('pre'); pre.className = 'out';
+    pre.textContent = decodeText(bytes);
+    el.appendChild(pre);
+  }
+}
+
+/* ---------- mode switch ---------- */
+function setMode(mode) {
+  const send = mode === 'send';
+  $('send').classList.toggle('hide', !send);
+  $('recv').classList.toggle('hide', send);
+  $('m-send').classList.toggle('active', send);
+  $('m-recv').classList.toggle('active', !send);
+  if (!send && listening) {} // leave listening running if already on
+}
+$('m-send').addEventListener('click', () => { if (listening) stopListening(); setMode('send'); });
+$('m-recv').addEventListener('click', () => setMode('recv'));
+
+/* ---------- SEND ---------- */
+async function renderPreview() {
+  const el = $('preview');
+  try {
+    const { name, bytes } = await getPayload();
+    el.innerHTML = '';
+    const meta = document.createElement('div');
+    meta.className = 'pv-meta';
+    meta.textContent = `${name} · ${bytes.length} B`;
+    el.appendChild(meta);
+    const body = document.createElement('div');
+    renderInto(body, name, bytes, isBinaryName(name));
+    el.appendChild(body);
+  } catch { el.innerHTML = '<span class="na">—</span>'; }
+}
+
+function playFloat(f32) {
+  const buf = txCtx.createBuffer(1, f32.length, 48000);
+  buf.getChannelData(0).set(f32);
+  const src = txCtx.createBufferSource();
+  src.buffer = buf; src.connect(txCtx.destination);
+  return new Promise((res) => { src.onended = res; src.start(); });
+}
+
+async function transmit() {
+  $('go').disabled = true;
+  try {
+    if (!ggwave) await loadGgwave();
+    if (!txCtx) txCtx = new AudioContext({ sampleRate: 48000 });
+    if (txCtx.state === 'suspended') await txCtx.resume();
+
+    const { name, bytes } = await getPayload();
+    const isBinary = isBinaryName(name);
+    const sha = await sha256hex(bytes);
+
+    let packed;
+    if ($('compress').checked) {
+      packed = await packPayload(bytes, { isBinary, bytesToBase64, decodeText });
+    } else {
+      packed = isBinary
+        ? { data: bytesToBase64(bytes), encoding: 'b64', rawLen: bytes.length, sentLen: bytes.length, compressed: false }
+        : { data: decodeText(bytes), encoding: 'utf8', rawLen: bytes.length, sentLen: bytes.length, compressed: false };
+    }
+
+    const frames = buildFrames({ name, data: packed.data, encoding: packed.encoding, sha });
+    const protocol = PROTO[$('protocol').value];
+    const volume = parseInt($('vol').value, 10);
+
+    $('t-bytes').textContent = fmtBytes(bytes.length);
+    $('t-wire').textContent = packed.compressed
+      ? `${packed.sentLen} B gzip (−${Math.round((1 - packed.sentLen / packed.rawLen) * 100)}%)`
+      : `${packed.rawLen} B — not compressible`;
+    $('t-frames').textContent = frames.length;
+    $('t-rate').textContent = '—';
+    $('t-status').textContent = 'transmitting…';
+
+    const t = performance.now();
+    for (let i = 0; i < frames.length; i++) {
+      const wf = ggwave.encode(instance, frames[i], protocol, volume);
+      const f32 = new Float32Array(wf.buffer, wf.byteOffset, wf.length / 4);
+      await playFloat(f32);
+      $('t-fill').style.width = ((i + 1) / frames.length * 100) + '%';
+      $('t-time').textContent = ((performance.now() - t) / 1000).toFixed(1) + ' s';
+      if (i < frames.length - 1) await sleep(GAP_MS);
+    }
+    const secs = (performance.now() - t) / 1000;
+    $('t-status').textContent = 'done ✓';
+    $('t-time').textContent = secs.toFixed(1) + ' s';
+    $('t-rate').textContent = (bytes.length / secs).toFixed(1) + ' B/s';
+  } catch (e) {
+    $('t-status').textContent = 'error';
+    alert(e.message); console.error(e);
+  } finally {
+    $('go').disabled = false;
+  }
+}
+
+$('payload').addEventListener('change', renderPreview);
+$('file').addEventListener('change', renderPreview);
+$('vol').addEventListener('input', () => ($('vol-val').textContent = $('vol').value));
+$('protocol').addEventListener('change', () => {
+  $('ultra-warn').style.display = $('protocol').value.startsWith('ULTRA') ? 'block' : 'none';
+});
+$('go').addEventListener('click', transmit);
+
+/* ---------- RECEIVE ---------- */
+function resetRun() {
+  rx = new Reassembler(); t0 = null;
+  $('r-fill').style.width = '0';
+  for (const id of ['r-file','r-chunks','r-time','r-rate']) $(id).textContent = '—';
+  $('result').classList.add('hide');
+  $('cmp-wrap').innerHTML = '';
+  $('dl').classList.add('hide');
+}
+
+function onFrame(parsed) {
+  if (!parsed) return;
+  const before = rx.received;
+  const gotStart = !rx.start && parsed.type === 'start';
+  if (!rx.ingest(parsed)) return;
+  if (t0 === null) t0 = performance.now();
+  if (gotStart) { $('r-file').textContent = rx.start.name; $('r-status').textContent = 'receiving…'; }
+  if (rx.total !== null) {
+    $('r-chunks').textContent = `${rx.received} / ${rx.total}`;
+    $('r-fill').style.width = (rx.received / rx.total * 100) + '%';
+  } else { $('r-chunks').textContent = `${rx.received} / ?`; }
+  $('r-time').textContent = ((performance.now() - t0) / 1000).toFixed(1) + ' s';
+  if (before !== rx.received && rx.complete) finish();
+}
+
+async function finish() {
+  const secs = (performance.now() - t0) / 1000;
+  const assembled = rx.assemble();
+  const enc = rx.start.encoding;
+  const payloadBytes = enc === 'utf8' ? new TextEncoder().encode(assembled) : base64ToBytes(assembled);
+  let bytes = payloadBytes, compErr = false;
+  if (enc === 'gz') {
+    try { bytes = await gunzip(payloadBytes); } catch { compErr = true; }
+  }
+  const gotSha = compErr ? '(decompress failed)' : await sha256hex(bytes);
+  const ok = !compErr && gotSha === rx.start.sha;
+
+  $('r-status').textContent = 'complete';
+  $('r-time').textContent = secs.toFixed(1) + ' s';
+  $('r-rate').textContent = (bytes.length / secs).toFixed(1) + ' B/s';
+
+  $('result').classList.remove('hide');
+  const v = $('verdict');
+  v.textContent = ok ? 'MATCH ✓  byte-for-byte' : 'CORRUPT ✗';
+  v.className = 'verdict ' + (ok ? 'ok' : 'bad');
+  $('r-exp').textContent = rx.start.sha.slice(0, 24) + '…';
+  $('r-got').textContent = (compErr ? gotSha : gotSha.slice(0, 24) + '…');
+  $('r-comp').textContent = enc === 'gz' ? 'yes (gzip)' : 'no';
+  const missed = rx.missing || [];
+  $('r-missed').textContent = missed.length ? missed.join(', ') : 'none';
+
+  showCompare(rx.start.name, bytes, enc);
+
+  const run = {
+    file: rx.start.name, success: ok, encoding: enc, bytes: bytes.length,
+    chunks_total: rx.total, chunks_received: rx.received,
+    missed_chunks: missed, duration_s: +secs.toFixed(2),
+    effective_bytes_per_s: +(bytes.length / secs).toFixed(2),
+    expected_sha256: rx.start.sha, computed_sha256: gotSha,
+    at: new Date().toISOString(),
+  };
+  const blob = new Blob([JSON.stringify(run, null, 2)], { type: 'application/json' });
+  $('dl').href = URL.createObjectURL(blob);
+  $('dl').classList.remove('hide');
+
+  stopListening();
+}
+
+// Show received payload, and — when the sender used one of the known synthetic
+// samples — the original beside it. (The phone never had the original; this just
+// proves, visually, that the two are identical. The SHA match is the real proof.)
+function showCompare(name, bytes, enc) {
+  const wrap = $('cmp-wrap');
+  const sample = SAMPLES.find((s) => s.name === name);
+  const binaryEnc = enc === 'b64';
+  if (sample) {
+    const origBytes = base64ToBytes(sample.b64);
+    wrap.innerHTML = '<div class="cmp"><div><h4>sent (original)</h4><div id="cmp-a"></div></div><div><h4>received (over the air)</h4><div id="cmp-b"></div></div></div>';
+    renderInto($('cmp-a'), name, origBytes, isBinaryName(name));
+    renderInto($('cmp-b'), name, bytes, binaryEnc);
+  } else {
+    wrap.innerHTML = '<h4 style="margin:14px 0 6px;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:#8b97a7">received (over the air)</h4><div id="cmp-b"></div>';
+    renderInto($('cmp-b'), name, bytes, binaryEnc);
+  }
+}
+
+async function startListening() {
+  if (!ggwave) await loadGgwave();
+  stream = await navigator.mediaDevices.getUserMedia({
+    audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+  });
+  rxCtx = new AudioContext({ sampleRate: 48000 });
+  if (rxCtx.state === 'suspended') await rxCtx.resume();
+  $('ctx-hint').textContent = `mic @ ${rxCtx.sampleRate} Hz` + (rxCtx.sampleRate !== 48000 ? ' (expected 48000 — decode may suffer)' : ' — ready');
+
+  source = rxCtx.createMediaStreamSource(stream);
+  node = rxCtx.createScriptProcessor(1024, 1, 1);
+  node.onaudioprocess = (e) => {
+    const f32 = e.inputBuffer.getChannelData(0);
+    const res = ggwave.decode(instance, new Int8Array(f32.buffer, f32.byteOffset, f32.byteLength));
+    if (res && res.length > 0) {
+      const txt = new TextDecoder().decode(new Uint8Array(res.buffer, res.byteOffset, res.length));
+      onFrame(parseFrame(txt));
+    }
+  };
+  source.connect(node);
+  node.connect(rxCtx.destination);
+
+  resetRun();
+  $('r-status').textContent = 'listening…';
+  listening = true;
+  const b = $('toggle'); b.textContent = '■ Stop'; b.classList.add('stop');
+}
+
+function stopListening() {
+  listening = false;
+  if (node) { node.onaudioprocess = null; node.disconnect(); node = null; }
+  if (source) { source.disconnect(); source = null; }
+  if (stream) { stream.getTracks().forEach((t) => t.stop()); stream = null; }
+  if (rxCtx) { rxCtx.close(); rxCtx = null; }
+  const b = $('toggle'); b.textContent = '▶ Start listening'; b.classList.remove('stop');
+  if (['listening…', 'receiving…'].includes($('r-status').textContent)) $('r-status').textContent = 'stopped';
+}
+
+$('toggle').addEventListener('click', async () => {
+  try { if (listening) stopListening(); else await startListening(); }
+  catch (e) { $('r-status').textContent = 'error'; alert(e.message + '\n\n(mic needs https or localhost, and permission)'); console.error(e); }
+});
+
+renderPreview();
+</script>
 </body>
 </html>

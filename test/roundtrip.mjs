@@ -14,6 +14,7 @@ import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 import { createHash } from 'crypto';
 import { buildFrames, parseFrame, Reassembler } from '../shared/protocol.js';
+import { gzip, gunzip } from '../shared/pack.js';
 
 const require = createRequire(import.meta.url);
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -48,7 +49,7 @@ function shuffle(arr) {
 }
 
 // Reassemble a payload from its frames, optionally shuffled, and verify.
-function verify(name, fileBytes, encoding, dataStr, order) {
+async function verify(name, fileBytes, encoding, dataStr, order) {
   const expectedSha = sha256hex(fileBytes);
   const frames = buildFrames({ name, data: dataStr, encoding, sha: expectedSha });
   const feed = order === 'shuffled' ? shuffle(frames) : frames;
@@ -69,7 +70,10 @@ function verify(name, fileBytes, encoding, dataStr, order) {
   if (rx.start.sha !== expectedSha) throw new Error(`start-frame sha mismatch for ${name}`);
 
   const assembled = rx.assemble();
-  const recoveredBytes = encoding === 'b64' ? Buffer.from(assembled, 'base64') : Buffer.from(assembled, 'utf8');
+  const payloadBytes = encoding === 'utf8' ? Buffer.from(assembled, 'utf8') : Buffer.from(assembled, 'base64');
+  const recoveredBytes = encoding === 'gz'
+    ? Buffer.from(await gunzip(new Uint8Array(payloadBytes)))
+    : payloadBytes;
   const gotSha = sha256hex(recoveredBytes);
 
   const bytesEqual = Buffer.compare(Buffer.from(fileBytes), recoveredBytes) === 0;
@@ -101,20 +105,22 @@ if (files.length === 0) {
 }
 
 console.log('SoundLeak Phase 0 — offline round-trip (no audio)\n');
-console.log('payload          bytes  frames  in-order  shuffled');
-console.log('-------          -----  ------  --------  --------');
+console.log('payload          bytes  frames  in-order  shuffled  gzip-path');
+console.log('-------          -----  ------  --------  --------  ---------');
 
 let failed = 0;
 for (const name of files) {
   const fileBytes = readFileSync(join(payloadsDir, name));
   const { encoding, dataStr } = pickEncoding(name, fileBytes);
   try {
-    const a = verify(name, fileBytes, encoding, dataStr, 'in-order');
-    const b = verify(name, fileBytes, encoding, dataStr, 'shuffled');
+    const a = await verify(name, fileBytes, encoding, dataStr, 'in-order');
+    await verify(name, fileBytes, encoding, dataStr, 'shuffled');
+    // Also exercise the compressed wire path: gzip -> base64 -> frames -> codec -> gunzip.
+    const gzData = Buffer.from(await gzip(new Uint8Array(fileBytes))).toString('base64');
+    await verify(name, fileBytes, 'gz', gzData, 'in-order');
     console.log(
-      `${name.padEnd(15)} ${String(a.bytes).padStart(5)}  ${String(a.frames).padStart(6)}  ${'MATCH ✓'.padEnd(8)}  ${'MATCH ✓'}  [${encoding}]`
+      `${name.padEnd(15)} ${String(a.bytes).padStart(5)}  ${String(a.frames).padStart(6)}  ${'MATCH ✓'.padEnd(8)}  ${'MATCH ✓'.padEnd(8)}  ${'MATCH ✓'}  [${encoding}]`
     );
-    void b;
   } catch (e) {
     failed++;
     console.log(`${name.padEnd(15)} FAILED`);
