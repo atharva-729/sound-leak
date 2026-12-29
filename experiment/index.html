@@ -47,6 +47,15 @@
   svg { width: 100%; height: auto; display: block; }
   .empty { color: var(--text-secondary); font-size: 13px; text-align: center; padding: 28px 0; }
   .hint { font-size: 12px; color: var(--text-secondary); margin-top: 10px; }
+  .cmp { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .cmp-head { font-size: 11px; color: var(--text-secondary); text-transform: uppercase; letter-spacing: .04em; margin-bottom: 6px; }
+  .cmp-box { background: var(--page); border: 1px solid #222a37; border-radius: 8px; padding: 10px; min-height: 96px; display: flex; align-items: center; justify-content: center; }
+  .cmp-box img { image-rendering: pixelated; width: 96px; height: 96px; background: #000; border-radius: 4px; }
+  .cmp-box pre { margin: 0; width: 100%; max-height: 160px; overflow: auto; font-size: 11px; white-space: pre-wrap; word-break: break-word; color: var(--text-primary); }
+  .cmp-box .na { color: var(--text-secondary); font-size: 12px; }
+  .badge { font-weight: 700; font-size: 14px; padding: 4px 10px; border-radius: 8px; }
+  .badge.ok { background: #10351f; color: #5ee08a; }
+  .badge.bad { background: #3a1414; color: var(--fail); }
 </style>
 </head>
 <body>
@@ -102,6 +111,17 @@
     <div class="status"><span class="muted">last result</span><b id="s-last">—</b></div>
   </div>
 
+  <div class="card" id="compare" style="display:none">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px">
+      <b id="cmp-title">Last decode — sent vs received</b>
+      <span id="cmp-verdict"></span>
+    </div>
+    <div class="cmp">
+      <div><div class="cmp-head">🔊 sent (original)</div><div class="cmp-box" id="cmp-sent"></div></div>
+      <div><div class="cmp-head">🎤 received (over the air)</div><div class="cmp-box" id="cmp-recv"></div></div>
+    </div>
+  </div>
+
   <div class="card">
     <div class="legend" id="legend"></div>
     <div id="chart"><div class="empty">No runs yet — arm the receiver and transmit a payload.</div></div>
@@ -124,6 +144,7 @@
 <script src="../lib/ggwave.js"></script>
 <script type="module">
 import { parseFrame, Reassembler } from '../shared/protocol.js';
+import { SAMPLES } from '../transmitter/samples.js'; // the originals, to show "sent" beside "received"
 
 const $ = (id) => document.getElementById(id);
 const KEY = 'soundleak_runs_v1';
@@ -159,6 +180,32 @@ async function sha256hex(bytes) {
   return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 function base64ToBytes(b64) { const s = atob(b64); const o = new Uint8Array(s.length); for (let i=0;i<s.length;i++) o[i]=s.charCodeAt(i); return o; }
+function bytesToBase64(bytes) { let b=''; for (let i=0;i<bytes.length;i++) b+=String.fromCharCode(bytes[i]); return btoa(b); }
+const isImage = (name) => /\.(png|jpg|jpeg|gif|ico)$/i.test(name);
+
+function renderInto(el, name, bytes) {
+  el.innerHTML = '';
+  if (bytes == null) { el.innerHTML = '<span class="na">original not available<br>(custom file)</span>'; return; }
+  if (isImage(name)) {
+    const img = document.createElement('img');
+    img.src = 'data:image/png;base64,' + bytesToBase64(bytes);
+    el.appendChild(img);
+  } else {
+    const pre = document.createElement('pre');
+    pre.textContent = new TextDecoder().decode(bytes);
+    el.appendChild(pre);
+  }
+}
+
+function showCompare(name, origBytes, recvBytes, success) {
+  renderInto($('cmp-sent'), name, origBytes);
+  renderInto($('cmp-recv'), name, recvBytes);
+  const v = $('cmp-verdict');
+  v.className = 'badge ' + (success ? 'ok' : 'bad');
+  v.textContent = success ? 'MATCH ✓' : 'CORRUPT ✗';
+  $('cmp-title').textContent = `Last decode: ${name} — sent vs received`;
+  $('compare').style.display = '';
+}
 
 async function loadGgwave() {
   ggwave = await ggwave_factory();
@@ -207,6 +254,8 @@ async function finishRun() {
   $('s-last').innerHTML = success
     ? `<span class="ok">MATCH ✓</span> ${rx.start.name} · ${(bytes.length/secs).toFixed(1)} B/s`
     : `<span class="bad">CORRUPT ✗</span> ${rx.start.name}`;
+  const orig = SAMPLES.find((s) => s.name === rx.start.name);
+  showCompare(rx.start.name, orig ? base64ToBytes(orig.b64) : null, bytes, success);
   $('s-status').textContent = listening ? 'listening… (re-armed)' : 'idle';
   newRun(); // auto re-arm for the next transmission
 }
